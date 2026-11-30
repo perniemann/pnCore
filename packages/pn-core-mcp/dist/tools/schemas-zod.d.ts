@@ -302,8 +302,8 @@ export declare const paperclipIssueSchema: {
     readonly issueId: z.ZodOptional<z.ZodString>;
     readonly body: z.ZodOptional<z.ZodString>;
     readonly status: z.ZodOptional<z.ZodEnum<{
-        done: "done";
         in_progress: "in_progress";
+        done: "done";
         backlog: "backlog";
         todo: "todo";
         in_review: "in_review";
@@ -357,9 +357,9 @@ export declare const workflowRunQuerySchema: {
         preflight: "preflight";
         verify: "verify";
         acceptance: "acceptance";
-        gate: "gate";
         usage: "usage";
         handoff: "handoff";
+        gate: "gate";
         load: "load";
     }>>>;
     readonly limit: z.ZodOptional<z.ZodNumber>;
