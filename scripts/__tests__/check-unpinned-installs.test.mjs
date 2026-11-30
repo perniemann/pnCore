@@ -12,6 +12,9 @@ test("flags moving refs and curl-to-shell", () => {
 test("accepts pinned refs and pnCore's own install line", () => {
   assert.deepEqual(unpinnedInstalls("npx -y github:acme/tool#3f2a9c1"), []);
   assert.deepEqual(unpinnedInstalls("pip install git+https://github.com/acme/tool@v1.2.0"), []);
-  assert.deepEqual(unpinnedInstalls("npx github:perniemann/pnCore plugin-install"), []);
+  assert.deepEqual(
+    unpinnedInstalls("npx -y --package=github:perniemann/pnCore -- pn-core-install"),
+    []
+  );
   assert.deepEqual(unpinnedInstalls("curl -o out.json https://api.example.com"), []);
 });

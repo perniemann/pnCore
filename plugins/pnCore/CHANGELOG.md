@@ -4,6 +4,18 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.27.1] - 2026-12-01
+
+Install with one agent prompt; the documented install command started the server instead of the installer.
+
+### Fixed
+
+- **The install command ran the MCP server.** `npx github:perniemann/pnCore plugin-install` names no bin, so npx ran the default bin `pn-core` and passed `plugin-install` as an ignored argument. In a terminal the TTY guard exited; in an agent's piped shell the server waited forever. Every install line now reads `npx -y --package=github:perniemann/pnCore -- pn-core-install`, in the README, `plugins/pnCore/README.md`, `docs/companion-mcp-catalog.md`, `docs/folder-structure.md` and `harness-matrix.md`. `-y` skips the npx prompt an agent cannot answer. `check-doc-inventory` now requires the new command in the companion catalog and forbids the old one.
+
+### Changed
+
+- **README Install leads with an agent prompt.** Paste it into Cursor, Claude Code, Codex or Pi: it checks Node 22, runs the installer for the harness it is running in with `--with-mcp-config`, lists the files and says what to restart. After the restart it calls `health`. Two turns, because an agent cannot load an MCP server into its own session. The manual paths stay below it.
+
 ## [0.27.0] - 2026-11-30
 
 Ten lessons from a long autonomous multi-agent build (ADR-0030). No new tools, skills, commands or workflow types.

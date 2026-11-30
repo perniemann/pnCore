@@ -25,7 +25,7 @@ plugins/pnCore/        # Plugin, synced from packages/pn-core-mcp/content/ via n
 scripts/
 ```
 
-**To install harness files:** From a target project, run `npx github:perniemann/pnCore plugin-install --harness <id>`. From this checkout, run `node scripts/install-to-project.mjs <target> --harness <id>`. Use `cursor`, `claude_code`, `codex`, `pi`, or `all`.
+**To install harness files:** From a target project, run `npx -y --package=github:perniemann/pnCore -- pn-core-install --harness <id>`. From this checkout, run `node scripts/install-to-project.mjs <target> --harness <id>`. Use `cursor`, `claude_code`, `codex`, `pi`, or `all`.
 
 ## Harness-native project layout
 

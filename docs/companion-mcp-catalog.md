@@ -43,8 +43,8 @@ For a full pnCore-oriented setup:
 From a target project, choose the active harness:
 
 ```bash
-npx github:perniemann/pnCore plugin-install --harness auto
-npx github:perniemann/pnCore plugin-install --harness codex --with-mcp-config --inline-rules
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness auto
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness codex --with-mcp-config --inline-rules
 ```
 
 Use `cursor`, `claude_code`, `codex`, `pi`, or `all` instead of `auto`. `--with-shadcn` is Cursor-only. From a cloned pnCore checkout, run `node scripts/install-to-project.mjs <target> --harness <id>`.
