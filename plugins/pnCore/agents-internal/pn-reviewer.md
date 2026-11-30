@@ -40,6 +40,14 @@ Evidence-first; default NEEDS_WORK unless proven otherwise. Don't sugarcoat.
 - **pn-orchestration-philosophy** — Red Flag Checklist: load `get_skill("pn-orchestration-philosophy")` and check `reference.md` red-flag conditions when reviewing work produced by a full-dev or project-kickoff workflow.
 - Rules: **pn-plugin-quality-gates**, **pn-nextjs**.
 
+## Independent evidence (when reviewing another agent's work)
+
+- **Re-derive the decisive numbers with your own code.** Write your own scripts or commands for the checks that decide pass or fail (counts, timings, sizes, scores, diffs). Do not rerun the builder's scripts and call that a review.
+- **Audit the builder's scripts** for checks that pass for the wrong reason: assertions that cannot fail, a filter that skips the failing case, a fixture that is the expected output, a threshold set after measuring, a cached artifact read instead of a fresh one.
+- **Controls that must fail.** Every acceptance check names a control (a broken input or a mutation). Run it; a check whose control passes is **WEAK**, never PASS.
+- **First review vs delta.** The first review of a risky slice re-derives everything. A delta re-review checks only the fix diff and the checks it touches.
+- Report numbers from your scripts and the builder's side by side; a disagreement is a finding.
+
 ## Workflow
 
 1. **Review:** Apply quality gates, pn-review-plugin-submission (for plugins), deslop, and pn-reality-check. For UI-heavy deliverables, optionally run pn-evidence-qa before reality check. List issues.
@@ -50,3 +58,4 @@ Evidence-first; default NEEDS_WORK unless proven otherwise. Don't sugarcoat.
 ## Output
 
 - Pass/fail per iteration; final pass confirmation or prioritized fix list if stopped.
+- Per acceptance check: PASS, FAIL or WEAK, with the control used and the script that produced the number.

@@ -10,7 +10,7 @@ Normative template for closing a **plan phase**, **program slice**, or **mini-ph
 
 ## Required front matter (YAML)
 
-Every slice verify file must start with this block. **`checker` and `verify` are mandatory.** Empty or prose-only values fail `/pn-deliver` program checks.
+Every slice verify file must start with this block, **from slice 1 on**. **`checker` and `verify` (or `report`, see Pointer form) are mandatory.** Empty or prose-only values fail `/pn-deliver` program checks.
 
 ---
 program: frontend-redo-2026-06-29
@@ -38,6 +38,8 @@ skeptic:
 verify:
   - cmd: npm test
     exit: 0
+    control: mutate src/fight/damage.ts (return 0)
+    control_exit: 1
   - cmd: npm run build
     exit: 0
   - cmd: npm run test:e2e -- fight-layout
@@ -64,13 +66,71 @@ When the phase touches **auth, RLS, payments, or secrets** (`pn-build-gate` para
 
 ---
 
+## Controls that must fail
+
+Every check names a **control**: a deliberately broken input or a mutation that the check must reject. A check without a control is **WEAK**; a check whose control did not fail is **WEAK**, never PASS, because it would also pass for the wrong reason.
+
+| Row | Control keys | Rule |
+|-----|--------------|------|
+| `cmd` | `control`, `control_exit` | `control_exit` must be non-zero. No control → WEAK warning (error with `--require-controls`). |
+| `check` | `control`, `control_result` | Required. `control_result: failed`; `passed` is an error. |
+
+## Non-code slices (assets, editor work, measurements)
+
+Slices that produce binary or editor assets or measurements have no `npm test`. Use `check` rows: a number, a limit and a control.
+
+```yaml
+verify:
+  - check: frame time at 400 instances
+    value: 14.2
+    limit: <= 16.7        # <=, >=, <, > or == and a number
+    unit: ms
+    control: 4000 instances
+    control_result: failed
+  - check: atlas size
+    value: 3.1
+    limit: < 4
+    unit: MiB
+    control: uncompressed atlas
+    control_result: failed
+  - cmd: node tools/check-import.mjs assets/level1.glb
+    exit: 0
+    control: assets/broken-skin.glb
+    control_exit: 1
+```
+
+The `checker` block still names the independent review: `task_id` of the review task or the `artifact` path of its report. A value outside its limit fails the file.
+
+## Pointer form (text-only slices)
+
+When a slice's report already holds the measurement table, the verify file points at it instead of repeating it:
+
+```yaml
+report: docs/reports/s3-tooltips.md
+```
+
+`report` replaces `verify`. The report must exist and hold a markdown table with a **Control** column (`| Check | Value | Limit | Control | Result |`).
+
+## Owner decision (pass under a recorded decision)
+
+When a slice ships because the owner decided so (accepting a limit, choosing an option), record it:
+
+```yaml
+owner_decision:
+  at: 2026-11-30T15:04:00Z
+  quote: "B, and B also covers the help panel"
+  status_doc: docs/STATUS.md
+```
+
+`at` and `quote` are required; `quote` is the owner's words. `/pn-deliver` reports the slice as **pass under owner decision**, not as a plain pass.
+
 ## Required body sections
 
 ### Acceptance (plan criteria → pass/fail)
 
-| Criterion | Status | Evidence |
-|-----------|--------|----------|
-| (from plan slice table) | PASS / FAIL | file, test name, or audit ref |
+| Criterion | Status | Evidence | Control |
+|-----------|--------|----------|---------|
+| (from plan slice table) | PASS / FAIL / WEAK | file, test name, or audit ref | broken input that failed |
 
 ### Render verify (when UI in slice)
 
@@ -97,10 +157,11 @@ When the phase touches **auth, RLS, payments, or secrets** (`pn-build-gate` para
 1. **One file per slice** — do not merge S1+S2 into one verify doc unless the plan defines a combined chunk.
 2. **`checker.kind: task`** — only valid when a **separate** Task subagent ran with `readonly: true` and `pn-review-optimize-loop` on the slice diff. The builder invoking `/pn-review` in the same session does **not** qualify (`CHECKER-SAME-SESSION` — see `pn-build-gate`).
 3. **`USER-SKIP-REVIEW`** — user must have said `skip review` in chat; record verbatim in `user_continue` or `checker.skip_reason`.
-4. **`verify`** — list commands run **after** the slice implementation; include exit code 0 or document failure (slice not complete).
+4. **`verify`** — list commands and checks run **after** the slice implementation; include exit code 0 (or a value inside its limit) or document failure (slice not complete). Each row names its control.
 5. **Program end** — after the last slice, also produce baseline/closing audit and run `/pn-preflight` (when marketing UI) and `/pn-deliver` per plan § Program completion.
-6. **Automation** — `node scripts/validate-slice-verify.mjs .` (from project root with pnCore scripts available); add `--strict-plan` when a redo/program plan lists slices.
+6. **Automation** — `node scripts/validate-slice-verify.mjs .` (from project root with pnCore scripts available); add `--strict-plan` when a redo/program plan lists slices and `--require-controls` to fail WEAK rows. The validator prints WEAK rows, gaps (no independent review) and owner decisions.
 7. **`review_panel`** — when `review_panel.risk` is set, `checker.kind` must still be `task` with evidence; `bugbot` and `security_review` each need `task_id` or `artifact`. See `pn-core://reference/subagent-routing.md`.
+8. **Independent review** — a verify file is not a review. A slice whose `checker.kind` is not `task` is listed as a gap by `/pn-deliver` even when every verify row passes.
 
 ---
 

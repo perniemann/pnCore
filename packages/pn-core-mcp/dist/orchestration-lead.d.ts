@@ -2,6 +2,7 @@
  * Dynamic orchestrator-lead mode for workflow_step parallel fan-out.
  * Tier-first (not vendor-locked): optimized for long_horizon, works with premium+intent.
  */
+import type { HarnessId } from "./harness.js";
 import { type ModelTier, type SubagentRole, type SuggestedModelTier } from "./model-tiers.js";
 export type OrchestrationMode = "lead" | "light_delegate" | "implementer";
 export type LeadOrchestrationContext = {
@@ -22,6 +23,8 @@ export type LeadOrchestrationState = {
 export type ResolveLeadOrchestrationOptions = {
     parallel?: boolean;
     tierAliases?: Partial<Record<ModelTier, ModelTier>>;
+    /** Harness whose model ids the subagent hints name (default cursor). */
+    harness?: HarnessId;
 };
 /** Normalize picker slug for comparison against TIER_META exemplars/alternates. */
 export declare function normalizeSessionModelSlug(sessionModel: string): string;
@@ -33,11 +36,17 @@ export declare function resolveSessionModelTier(sessionModel: string): ModelTier
  * declaredLeadTier is preserved for tierAliases; long_horizon lead mode requires fan-out.
  */
 export declare function resolveLeadOrchestrationMode(state: LeadOrchestrationState, options?: ResolveLeadOrchestrationOptions): LeadOrchestrationContext;
+/**
+ * Per-worker cost record (ADR-0030): every delegated task reports its own usage when it
+ * finishes, so routing choices can be checked against what each worker cost.
+ */
+export declare function workerCostLine(workerId: string): string;
 /** Augment a workflow step result with orchestration mode and optional task hints. */
 export declare function applyOrchestrationLead<T extends {
     instruction: string;
     parallel?: boolean;
     tasks?: Array<{
+        id?: string;
         instruction: string;
         suggestedSubagentTier?: SuggestedModelTier;
     }>;

@@ -107,6 +107,49 @@ export function currentStepIndex(runId) {
 export function roundMs(ms) {
     return Math.round(ms * 100) / 100;
 }
+/** Group usage lines by workerId. Pure; order follows first appearance. */
+export function rollupWorkers(usage) {
+    const byId = new Map();
+    let total = null;
+    const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+    const addUnique = (list, v) => {
+        if (v && !list.includes(v))
+            list.push(v);
+    };
+    for (const u of usage) {
+        const cost = typeof u.costUsd === "number" && Number.isFinite(u.costUsd) ? u.costUsd : null;
+        if (cost !== null)
+            total = (total ?? 0) + cost;
+        const id = str(u.workerId);
+        if (!id)
+            continue;
+        let w = byId.get(id);
+        if (!w) {
+            w = {
+                workerId: id,
+                lines: 0,
+                inputTokens: 0,
+                outputTokens: 0,
+                costUsd: null,
+                modelTiers: [],
+                models: [],
+            };
+            byId.set(id, w);
+        }
+        w.lines += 1;
+        w.inputTokens += num(u.inputTokens);
+        w.outputTokens += num(u.outputTokens);
+        if (cost !== null)
+            w.costUsd = roundUsd((w.costUsd ?? 0) + cost);
+        addUnique(w.modelTiers, str(u.modelTier));
+        addUnique(w.models, str(u.responseModel) ?? str(u.requestModel));
+    }
+    return { workers: [...byId.values()], costUsd: total === null ? null : roundUsd(total) };
+}
+/** Round to 1/10000 USD; float sums of per-call prices otherwise print 0.30000000000000004. */
+function roundUsd(v) {
+    return Math.round(v * 10_000) / 10_000;
+}
 function tsMs(ts) {
     const ms = Date.parse(ts);
     return Number.isFinite(ms) ? ms : Number.NaN;
@@ -273,5 +316,6 @@ export function buildRunTimeline(runId, trails) {
         slowest,
         accepted,
         modelMismatches,
+        ...rollupWorkers(trails.usage ?? []),
     };
 }

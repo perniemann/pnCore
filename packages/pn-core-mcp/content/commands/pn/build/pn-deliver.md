@@ -48,19 +48,22 @@ When any of these exist, run **before** per-criterion verification:
 | `docs/WORKFLOW.md` with per-phase gate table | Same slice-verify files per phase row, or user `skip review` recorded per slice |
 | Plan § Program completion lists `/pn-preflight` | `docs/audits/preflight-*.md` with **SHIP: GO** or documented NO-GO with `ship_with_notes` rationale |
 
-**Slice verify validation** — run **`node scripts/validate-slice-verify.mjs .`** (add **`--strict-plan`** when `docs/plans/*redo*.md` or `*-program*.md` exists). Then read each `*-verify-*.md`:
+**Slice verify validation** — run **`node scripts/validate-slice-verify.mjs .`** (add **`--strict-plan`** when `docs/plans/*redo*.md` or `*-program*.md` exists). It prints WEAK rows, gaps and owner decisions; carry each into the summary. Then read each `*-verify-*.md`:
 
 1. YAML front matter includes `program`, `slice`, `checker`, `verify`, `user_continue`.
 2. **`checker.kind: task`** → must include `task_id` or `checker.artifact` path; prose "review passed" alone → **fail** (`CHECKER-SAME-SESSION`).
 3. **`checker.kind: USER-SKIP-REVIEW`** → must include `skip_reason` and matching user message in notes.
-4. **`verify`** → each listed command must show `exit: 0` for `ship`; non-zero → `do_not_ship` or `ship_with_notes` with cited failure.
-5. Template: `pn-core://reference/slice-verify-template.md`.
+4. **`verify`** → each listed command must show `exit: 0` and each `check` row a value inside its `limit` for `ship`; otherwise `do_not_ship` or `ship_with_notes` with cited failure.
+5. **Controls** → a row whose control did not fail, or that names no control, is **WEAK**, never PASS. Report WEAK rows as `weak`; any WEAK row caps the recommendation at `ship_with_notes`.
+6. **Independent review gap** → a slice whose `checker.kind` is not `task` is a **gap** even when its verify file passes: a verify file is not a review. List every such slice under residual risks.
+7. **Owner decision** → a slice with `owner_decision` (`at`, `quote`, `status_doc`) is **pass under owner decision**: its own verdict, not a plain pass. Cite the quote and the status doc; check the status doc holds the same words.
+8. Template: `pn-core://reference/slice-verify-template.md`.
 
 Missing slice verify for a planned slice → **`do_not_ship`** unless builder notes contain an explicit per-slice waiver ("Slice S3 verify deferred: reason").
 
 ### Verification steps
 
-1. **Per acceptance criterion:** Set status (pass | partial | fail) and cite evidence (changed files, tests, notes).
+1. **Per acceptance criterion:** Set status (pass | pass_under_decision | partial | weak | fail) and cite evidence (changed files, tests, notes). `pass` needs a check whose control failed. `pass_under_decision` needs the recorded owner decision (`decision_ref`: status doc and date). `weak` is a check whose control passed or was never run.
 2. **Tests validation:** If critical paths changed (auth, web3, DB boundary, new endpoint, new user flow), require at least one relevant test or an explicit waiver in builder notes. For `Delivery tier: full`, no silent waiver.
 3. **Quality gate check:** Use pn-verification-before-completion and project quality gates. UI: a11y and states; backend: validation and error strategy; web3: trust boundaries and tx UX; 3D/UE: budgets and validation steps. For `full` tier, apply best practices (`pn-core://reference/best-practices.md`).
 4. **Asset check (UI/landing projects):** Run `node scripts/validate-assets.mjs .` when scope includes UI. Validate full taxonomy (logo, hero, feature icons, subject icons, badge icons, empty-state illustrations) for both MVP and Full. Exit non-zero → fail; cite missing paths.
@@ -85,7 +88,7 @@ Only runs when Phase 1 recommendation is `ship` or `ship_with_notes`.
 2. **changed_files:** Sorted unique list from implementation patches.
 3. **how_to_test:** Test run instructions (builder tests + lint/typecheck from repo conventions).
 4. **validation_checklist:** Short checklist for domains touched.
-5. **residual_risks:** Any unresolved must_fix/should_fix; verifier and CI notes.
+5. **residual_risks:** Any unresolved must_fix/should_fix; WEAK checks; slices without an independent review; passes under owner decision with their quotes; verifier and CI notes.
 6. **followups:** Optional hardening or backlog items.
 
 **Output:** DeliveryPack-shaped summary. Schema: `reference/schemas/delivery_pack.contract.json`.

@@ -210,3 +210,104 @@ describe("resolveRoleTier", () => {
     expect(r.tier).toBe("premium");
   });
 });
+
+describe("harness model catalog (ADR-0030)", () => {
+  it("names Claude Code models and effort levels, not Cursor picker slugs", async () => {
+    const { buildSuggestedTier } = await import("./model-tiers.js");
+    const s = buildSuggestedTier("premium", "plan", "claude_code", "env");
+    expect(s).toEqual({
+      tier: "premium",
+      exemplar: "opus",
+      rationale: "plan",
+      harness: "claude_code",
+      model: "opus",
+      effort: "high",
+      harnessSource: "env",
+    });
+    expect(buildSuggestedTier("standard", undefined, "claude_code").model).toBe("sonnet");
+    expect(buildSuggestedTier("standard", undefined, "claude_code").effort).toBe("medium");
+    expect(buildSuggestedTier("fast", undefined, "claude_code").effort).toBe("low");
+  });
+
+  it("Claude Code has no MAX mode: premium and premium_thinking resolve to the same opus/high", async () => {
+    const { HARNESS_MODEL_CATALOG } = await import("./model-tiers.js");
+    expect(HARNESS_MODEL_CATALOG.claude_code.premium_thinking).toEqual(
+      HARNESS_MODEL_CATALOG.claude_code.premium
+    );
+  });
+
+  it("Cursor rows are TIER_META and carry no separate effort", async () => {
+    const { HARNESS_MODEL_CATALOG, TIER_META, MODEL_TIERS } = await import("./model-tiers.js");
+    for (const tier of MODEL_TIERS) {
+      expect(HARNESS_MODEL_CATALOG.cursor[tier].model).toBe(TIER_META[tier].exemplar);
+      expect(HARNESS_MODEL_CATALOG.cursor[tier].effort).toBeNull();
+    }
+  });
+
+  it("every harness has a non-empty model and effort vocabulary for every non-Cursor tier", async () => {
+    const { HARNESS_MODEL_CATALOG, MODEL_TIERS } = await import("./model-tiers.js");
+    for (const harness of ["claude_code", "codex", "pi"] as const) {
+      for (const tier of MODEL_TIERS) {
+        const row = HARNESS_MODEL_CATALOG[harness][tier];
+        expect(row.model.length).toBeGreaterThan(0);
+        expect(typeof row.effort).toBe("string");
+        expect(row.model).not.toMatch(/composer|thinking-high|\+ MAX/);
+      }
+    }
+  });
+
+  it("defaults to Cursor and omits harnessSource when none is given", async () => {
+    const { buildSuggestedTier, TIER_META } = await import("./model-tiers.js");
+    const s = buildSuggestedTier("fast", "x");
+    expect(s.harness).toBe("cursor");
+    expect(s.model).toBe(TIER_META.fast.exemplar);
+    expect(s.effort).toBeNull();
+    expect("harnessSource" in s).toBe(false);
+  });
+
+  it("describeTierModel and renderTierHint name the harness and effort outside Cursor", async () => {
+    const { describeTierModel, renderTierHint, buildSuggestedTier, forHarness } =
+      await import("./model-tiers.js");
+    const cc = buildSuggestedTier("premium", "plan", "claude_code");
+    expect(describeTierModel(cc)).toBe("opus, effort high on Claude Code");
+    expect(renderTierHint(cc)).toContain("(e.g. opus, effort high on Claude Code)");
+    const cursor = buildSuggestedTier("premium", "plan");
+    expect(describeTierModel(cursor)).toBe(cursor.model);
+    const moved = forHarness(cursor, "codex", "argument");
+    expect(moved.harness).toBe("codex");
+    expect(moved.rationale).toBe("plan");
+    expect(moved.harnessSource).toBe("argument");
+    expect(describeTierModel({ model: "m", effort: null, harness: "pi" })).toBe("m on Pi");
+  });
+});
+
+describe("cost-aware subagent roles (ADR-0030)", () => {
+  it("routes the heaviest tier only to core builds, skeptic gates and first reviews", async () => {
+    const { SUBAGENT_ROLE_TIERS } = await import("./model-tiers.js");
+    expect(SUBAGENT_ROLE_TIERS.core_builder).toBe("premium");
+    expect(SUBAGENT_ROLE_TIERS.skeptic).toBe("premium");
+    expect(SUBAGENT_ROLE_TIERS.first_reviewer).toBe("premium");
+    expect(SUBAGENT_ROLE_TIERS.builder).toBe("standard");
+    expect(SUBAGENT_ROLE_TIERS.mechanical).toBe("fast");
+    expect(SUBAGENT_ROLE_TIERS.delta_reviewer).toBe("fast");
+  });
+
+  it("resolveRoleTier gives every role a rationale and the harness's model", async () => {
+    const { resolveRoleTier, SUBAGENT_ROLES, isSubagentRole } = await import("./model-tiers.js");
+    for (const role of SUBAGENT_ROLES) {
+      expect(isSubagentRole(role)).toBe(true);
+      const s = resolveRoleTier(role, undefined, "claude_code");
+      expect(s.harness).toBe("claude_code");
+      expect(s.rationale.length).toBeGreaterThan(10);
+    }
+    expect(resolveRoleTier("delta_reviewer", undefined, "claude_code").model).toBe("sonnet");
+    expect(resolveRoleTier("delta_reviewer", undefined, "claude_code").effort).toBe("low");
+    expect(resolveRoleTier("core_builder", undefined, "claude_code").model).toBe("opus");
+  });
+
+  it("isSubagentRole rejects prototype keys", async () => {
+    const { isSubagentRole } = await import("./model-tiers.js");
+    expect(isSubagentRole("toString")).toBe(false);
+    expect(isSubagentRole("constructor")).toBe(false);
+  });
+});

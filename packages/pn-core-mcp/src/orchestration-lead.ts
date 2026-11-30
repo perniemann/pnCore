@@ -3,8 +3,10 @@
  * Tier-first (not vendor-locked): optimized for long_horizon, works with premium+intent.
  */
 
+import type { HarnessId } from "./harness.js";
 import {
   applyTierAlias,
+  describeTierModel,
   isModelTier,
   resolveRoleTier,
   TIER_META,
@@ -35,6 +37,8 @@ export type LeadOrchestrationState = {
 export type ResolveLeadOrchestrationOptions = {
   parallel?: boolean;
   tierAliases?: Partial<Record<ModelTier, ModelTier>>;
+  /** Harness whose model ids the subagent hints name (default cursor). */
+  harness?: HarnessId;
 };
 
 /** Normalize picker slug for comparison against TIER_META exemplars/alternates. */
@@ -153,12 +157,21 @@ function isPremiumTier(tier: ModelTier): boolean {
 }
 
 function buildSubagentTierHints(
-  tierAliases?: Partial<Record<ModelTier, ModelTier>>
+  tierAliases?: Partial<Record<ModelTier, ModelTier>>,
+  harness: HarnessId = "cursor"
 ): Partial<Record<SubagentRole, SuggestedModelTier>> {
-  const roles: SubagentRole[] = ["explorer", "builder", "checker"];
+  const roles: SubagentRole[] = [
+    "explorer",
+    "builder",
+    "core_builder",
+    "mechanical",
+    "checker",
+    "first_reviewer",
+    "delta_reviewer",
+  ];
   const hints: Partial<Record<SubagentRole, SuggestedModelTier>> = {};
   for (const role of roles) {
-    hints[role] = resolveRoleTier(role, tierAliases);
+    hints[role] = resolveRoleTier(role, tierAliases, harness);
   }
   return hints;
 }
@@ -168,10 +181,10 @@ function formatSubagentHintLine(hints: Partial<Record<SubagentRole, SuggestedMod
   const explorer = hints.explorer;
   const parts: string[] = [];
   if (builder) {
-    parts.push(`builder → ${builder.tier} (e.g. ${builder.exemplar})`);
+    parts.push(`builder → ${builder.tier} (e.g. ${describeTierModel(builder)})`);
   }
   if (explorer) {
-    parts.push(`explorer → ${explorer.tier} (e.g. ${explorer.exemplar})`);
+    parts.push(`explorer → ${explorer.tier} (e.g. ${describeTierModel(explorer)})`);
   }
   return parts.length > 0 ? `Subagent tiers: ${parts.join("; ")}.` : "";
 }
@@ -206,11 +219,11 @@ export function resolveLeadOrchestrationMode(
   state: LeadOrchestrationState,
   options: ResolveLeadOrchestrationOptions = {}
 ): LeadOrchestrationContext {
-  const { parallel = false, tierAliases } = options;
+  const { parallel = false, tierAliases, harness = "cursor" } = options;
   const declared = resolveDeclaredLeadTier(state);
   const effective = declared !== null ? applyTierAlias(declared, tierAliases) : null;
   const orchestrationIntent = state.orchestrationIntent === true;
-  const hints = buildSubagentTierHints(tierAliases);
+  const hints = buildSubagentTierHints(tierAliases, harness);
 
   let mode: OrchestrationMode = "implementer";
   const fanOut = parallel || orchestrationIntent;
@@ -242,12 +255,24 @@ export function resolveLeadOrchestrationMode(
   };
 }
 
+/**
+ * Per-worker cost record (ADR-0030): every delegated task reports its own usage when it
+ * finishes, so routing choices can be checked against what each worker cost.
+ */
+export function workerCostLine(workerId: string): string {
+  return `When this worker finishes, record its cost: report_usage({ run_id, workflowType, step, workerId: "${workerId}", modelTier, requestModel, reasoningEffort, inputTokens, outputTokens, costUsd }).`;
+}
+
 /** Augment a workflow step result with orchestration mode and optional task hints. */
 export function applyOrchestrationLead<
   T extends {
     instruction: string;
     parallel?: boolean;
-    tasks?: Array<{ instruction: string; suggestedSubagentTier?: SuggestedModelTier }>;
+    tasks?: Array<{
+      id?: string;
+      instruction: string;
+      suggestedSubagentTier?: SuggestedModelTier;
+    }>;
   },
 >(
   result: T,
@@ -272,11 +297,17 @@ export function applyOrchestrationLead<
   const builderHint = ctx.subagentTierHints.builder;
   let tasks = result.tasks;
   if (tasks && tasks.length > 0 && ctx.mode !== "implementer" && builderHint) {
-    const delegateLine = `Delegate implementation (${builderHint.tier}, e.g. ${builderHint.exemplar}); lead verifies only.`;
+    const delegateLine = `Delegate implementation (${builderHint.tier}, e.g. ${describeTierModel(builderHint)}); lead verifies only.`;
     tasks = tasks.map((t) => ({
       ...t,
       suggestedSubagentTier: builderHint,
       instruction: `${delegateLine} ${t.instruction}`,
+    }));
+  }
+  if (tasks && tasks.length > 0) {
+    tasks = tasks.map((t) => ({
+      ...t,
+      instruction: `${t.instruction} ${workerCostLine(t.id ?? "worker")}`,
     }));
   }
 

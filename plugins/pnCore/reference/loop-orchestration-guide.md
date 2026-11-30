@@ -105,7 +105,7 @@ See [`subagent-routing.md`](subagent-routing.md) for Task parameters. Summary:
 | **premium_thinking** | Opus + MAX | Judge, strategic frame, best-of-N |
 | **long_horizon** | claude-fable-5-1 | Sustained orchestration, escalation |
 
-Resolve tiers via MCP `suggest_model_tier` (`role`: explorer | builder | judge | checker | **orchestrator**). Override with `PNCORE_FEATURES.modelTierOverrides` and `tierAliases`.
+Resolve tiers via MCP `suggest_model_tier` (`role`: explorer | builder | core_builder | mechanical | judge | checker | skeptic | first_reviewer | delta_reviewer | **orchestrator**; optional `harness`). Override with `PNCORE_FEATURES.modelTierOverrides` and `tierAliases`.
 
 ### Escalation queue (cheap → long_horizon)
 

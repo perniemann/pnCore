@@ -5,7 +5,8 @@
  */
 import type { Acceptance } from "./acceptance.js";
 import { type OrchestrationMode } from "./orchestration-lead.js";
-import { type ModelTier, type SubagentRole, type SuggestedModelTier } from "./model-tiers.js";
+import { type HarnessId } from "./harness.js";
+import { type ModelHarnessSource, type ModelTier, type SubagentRole, type SuggestedModelTier } from "./model-tiers.js";
 export type WorkflowType = "design" | "full_dev" | "project_kickoff" | "prompt_optimize" | "frontend_audit" | "backend_audit" | "image_create" | "visual_tweak" | "game_feature" | "engine_feature" | "unreal_feature" | "godot_feature" | "fsi_analyst_draft" | "business_strategy" | "media_director" | "feature_program" | "implementation_tournament";
 export type GateType = "human" | "model";
 /** Intent from pn-new: full_auto (few gates), design_focused (design workflow), involved (strict gates at every step). */
@@ -39,7 +40,7 @@ export interface WorkflowStepResult {
     parallel?: boolean;
     tasks?: WorkflowTask[];
     /** Present when full_dev step 5 requires merge reconciliation before review, step 3 GitHub Issues phase, or tournament phases. */
-    workflowPhase?: "merge" | "github_issues" | "tournament_fanout" | "tournament_gate" | "tournament_judge" | "tournament_handoff";
+    workflowPhase?: "merge" | "github_issues" | "probe" | "tournament_fanout" | "tournament_gate" | "tournament_judge" | "tournament_handoff";
     /**
      * Suggested LLM model tier for the work this step asks of the model.
      * Always populated; mirrors the inline hint that is prepended to
@@ -67,8 +68,46 @@ export declare const PUBLIC_WORKFLOW_TYPES: WorkflowType[];
  * overrides and global tier aliases from features.json / PNCORE_FEATURES.
  * Used by the suggest_model_tier MCP tool and by withTierHint() below.
  */
-export declare function resolveStepTier(workflowType: WorkflowType, step: number): SuggestedModelTier | null;
+export declare function resolveStepTier(workflowType: WorkflowType, step: number, model?: ModelHarness): SuggestedModelTier | null;
+export type ModelHarness = {
+    harness: HarnessId;
+    source: ModelHarnessSource;
+};
+/**
+ * Harness whose model ids the hints name (ADR-0030): PNCORE_HARNESS, then process env, then
+ * workspace folders (same precedence as harness_detect); Cursor when nothing is detected.
+ */
+export declare function modelHarness(opts?: {
+    cwd?: string;
+    env?: NodeJS.ProcessEnv;
+    harness?: HarnessId;
+}): ModelHarness;
 export declare function failedGateKey(workflowType: string, step: number, state: Record<string, unknown>, requiredFromState: readonly string[]): string | undefined;
+/** Minutes a feasibility probe may run before its stop rule ends it. */
+export declare const PROBE_BUDGET_MINUTES = 15;
+/** Build-entry step (probe runs here when state.probe is true) and the plan step a stop returns to. */
+export declare const PROBE_STEPS: Partial<Record<WorkflowType, {
+    step: number;
+    planStep: number;
+}>>;
+export type ProbeResult = {
+    verdict: "go" | "stop";
+    target: string;
+    stopRule: string;
+    minutes: number;
+    evidence: string;
+};
+/** Error text when `v` is not a usable probeResult record, else undefined. */
+export declare function probeResultError(v: unknown): string | undefined;
+/**
+ * Step-0 instruction when the user supplied a complete brief (state.briefProvided). Returns
+ * null when the workflow has no brief path or the brief flag is off.
+ */
+export declare function briefStep0(workflowType: WorkflowType, state: Record<string, unknown>): {
+    instruction: string;
+} | {
+    error: string;
+} | null;
 export declare function getWorkflowStep(workflowType: WorkflowType, step: number, state: Record<string, unknown>): WorkflowStepResult | {
     error: string;
 };

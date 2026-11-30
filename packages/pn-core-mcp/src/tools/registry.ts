@@ -150,7 +150,7 @@ export const PN_CORE_TOOLS: ToolDefinition[] = [
   def(
     "suggest_model_tier",
     "Suggest Model Tier",
-    "Return the suggested LLM model tier for a workflow step or subagent role. Omit `step` to get the full per-step table for the workflow. When `role` is set (explorer | builder | judge | checker | orchestrator), returns the tier for that subagent kind and ignores step. Tiers: fast | standard | premium | premium_thinking | long_horizon. Suggestions reflect cognitive demand and incorporate modelTierOverrides / tierAliases from features.json or PNCORE_FEATURES.",
+    "Return the suggested LLM model tier for a workflow step or subagent role, with the model id and effort level of the active harness (cursor | claude_code | codex | pi; detected, or set with `harness`). Omit `step` to get the full per-step table for the workflow. When `role` is set (explorer | builder | core_builder | mechanical | judge | checker | skeptic | first_reviewer | delta_reviewer | orchestrator), returns the tier for that subagent kind and ignores step. Tiers: fast | standard | premium | premium_thinking | long_horizon. Suggestions reflect cognitive demand and incorporate modelTierOverrides / tierAliases from features.json or PNCORE_FEATURES.",
     suggestModelTierSchema,
     readOnly,
     handleSuggestModelTier
@@ -230,7 +230,7 @@ export const PN_CORE_TOOLS: ToolDefinition[] = [
   def(
     "report_usage",
     "Report Usage",
-    "Report token and cost usage for a workflow step. Call after workflow_step when the client has usage data. Optional path: append one JSON line to the file (e.g. .pncore/usage.jsonl in workspace). If path omitted, returns summary only.",
+    "Report token and cost usage for a workflow step. Call after workflow_step when the client has usage data, and once per worker when a delegated worker finishes (workerId, modelTier, costUsd) so workflow_run_query can roll up cost per worker. Optional path: append one JSON line to the file (e.g. .pncore/usage.jsonl in workspace). If path omitted, returns summary only.",
     reportUsageSchema,
     write,
     handleReportUsage

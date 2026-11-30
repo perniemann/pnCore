@@ -125,10 +125,26 @@ export const suggestModelTierSchema = {
     .optional()
     .describe("Specific step index. Omit to get the full per-step table for this workflow."),
   role: z
-    .enum(["explorer", "builder", "judge", "checker", "orchestrator"])
+    .enum([
+      "explorer",
+      "builder",
+      "core_builder",
+      "mechanical",
+      "judge",
+      "checker",
+      "skeptic",
+      "first_reviewer",
+      "delta_reviewer",
+      "orchestrator",
+    ])
     .optional()
     .describe(
-      "Subagent role tier (explorer=fast, builder=standard, judge=premium_thinking, checker=standard, orchestrator=long_horizon). When set, workflowType/step are optional."
+      "Subagent role tier. Heaviest only where it pays: core_builder, skeptic, first_reviewer (first review of a risky slice) = premium; judge = premium_thinking; orchestrator = long_horizon. builder (proven foundation) and checker = standard. explorer, mechanical (imports, tooltips, docs, small repairs) and delta_reviewer = fast. When set, workflowType/step are optional."
+    ),
+  harness: harnessIdEnum
+    .optional()
+    .describe(
+      "Name models for this harness. Omit to use the detected harness (PNCORE_HARNESS > process env > workspace; cursor when none)."
     ),
 } as const;
 
@@ -249,6 +265,12 @@ export const reportUsageSchema = {
     .max(200)
     .optional()
     .describe("Subagent / worker id that produced the usage"),
+  modelTier: z
+    .enum(["fast", "standard", "premium", "premium_thinking", "long_horizon"])
+    .optional()
+    .describe(
+      "Model tier the worker was routed to (from suggestedModelTier or subagentTierHints); with workerId and costUsd it gives the per-worker cost rollup"
+    ),
   observedBy: z
     .enum(["agent_claim", "unavailable"])
     .optional()

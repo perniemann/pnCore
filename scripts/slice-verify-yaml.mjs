@@ -69,22 +69,63 @@ function getNestedScalar(section, key) {
     .trim();
 }
 
-/** @param {string} verifySection */
+/**
+ * @typedef {{
+ *   kind: "cmd" | "check",
+ *   cmd?: string,
+ *   exit?: number,
+ *   check?: string,
+ *   value?: number,
+ *   limit?: string,
+ *   unit?: string,
+ *   control?: string,
+ *   control_exit?: number,
+ *   control_result?: string,
+ *   note?: string,
+ * }} VerifyEntry
+ */
+
+/** @param {string | undefined} raw */
+function num(raw) {
+  return raw !== undefined && raw !== "" ? Number(raw) : undefined;
+}
+
+/**
+ * Verify rows: `- cmd:` (command + exit code) or `- check:` (measured value against a limit).
+ * Either row may name a control: a deliberately broken input or mutation that must fail.
+ * @param {string} verifySection
+ */
 function parseVerifyList(verifySection) {
   if (!verifySection.trim()) return [];
-  /** @type {{ cmd: string, exit?: number, note?: string }[]} */
+  /** @type {VerifyEntry[]} */
   const verify = [];
-  const chunks = verifySection.split(/\n(?=\s+-\s+cmd:)/).filter((c) => c.trim());
+  const chunks = verifySection.split(/\n(?=\s+-\s+(?:cmd|check):)/).filter((c) => c.trim());
   for (const chunk of chunks) {
     const cmd = getNestedScalar(chunk, "cmd");
-    if (!cmd) continue;
-    const exitRaw = getNestedScalar(chunk, "exit");
+    const check = getNestedScalar(chunk, "check");
+    const control = getNestedScalar(chunk, "control");
     const note = getNestedScalar(chunk, "note");
-    verify.push({
-      cmd,
-      exit: exitRaw !== undefined && exitRaw !== "" ? Number(exitRaw) : undefined,
-      note,
-    });
+    if (cmd) {
+      verify.push({
+        kind: "cmd",
+        cmd,
+        exit: num(getNestedScalar(chunk, "exit")),
+        control,
+        control_exit: num(getNestedScalar(chunk, "control_exit")),
+        note,
+      });
+    } else if (check) {
+      verify.push({
+        kind: "check",
+        check,
+        value: num(getNestedScalar(chunk, "value")),
+        limit: getNestedScalar(chunk, "limit"),
+        unit: getNestedScalar(chunk, "unit"),
+        control,
+        control_result: getNestedScalar(chunk, "control_result"),
+        note,
+      });
+    }
   }
   return verify;
 }
@@ -96,6 +137,7 @@ export function parseSliceVerifyYaml(yaml) {
   const bugbotSection = getNestedSection(reviewPanelSection, "bugbot");
   const securitySection = getNestedSection(reviewPanelSection, "security_review");
   const userContinueSection = getNestedSection(yaml, "user_continue");
+  const ownerDecisionSection = getNestedSection(yaml, "owner_decision");
   const verifySection = getNestedSection(yaml, "verify");
   const verify = parseVerifyList(verifySection);
 
@@ -124,6 +166,14 @@ export function parseSliceVerifyYaml(yaml) {
     user_continue: {
       at: getNestedScalar(userContinueSection, "at"),
     },
+    owner_decision: ownerDecisionSection.trim()
+      ? {
+          at: getNestedScalar(ownerDecisionSection, "at"),
+          quote: getNestedScalar(ownerDecisionSection, "quote"),
+          status_doc: getNestedScalar(ownerDecisionSection, "status_doc"),
+        }
+      : undefined,
+    report: getTopScalar(yaml, "report"),
     verify,
   };
 }

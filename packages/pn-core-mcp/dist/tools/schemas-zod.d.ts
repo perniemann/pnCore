@@ -99,9 +99,20 @@ export declare const suggestModelTierSchema: {
     readonly role: z.ZodOptional<z.ZodEnum<{
         explorer: "explorer";
         builder: "builder";
+        core_builder: "core_builder";
+        mechanical: "mechanical";
         judge: "judge";
         checker: "checker";
+        skeptic: "skeptic";
+        first_reviewer: "first_reviewer";
+        delta_reviewer: "delta_reviewer";
         orchestrator: "orchestrator";
+    }>>;
+    readonly harness: z.ZodOptional<z.ZodEnum<{
+        cursor: "cursor";
+        claude_code: "claude_code";
+        codex: "codex";
+        pi: "pi";
     }>>;
 };
 export declare const listSkillsSchema: {
@@ -184,6 +195,13 @@ export declare const reportUsageSchema: {
     readonly responseModel: z.ZodOptional<z.ZodString>;
     readonly reasoningEffort: z.ZodOptional<z.ZodString>;
     readonly workerId: z.ZodOptional<z.ZodString>;
+    readonly modelTier: z.ZodOptional<z.ZodEnum<{
+        fast: "fast";
+        standard: "standard";
+        premium: "premium";
+        premium_thinking: "premium_thinking";
+        long_horizon: "long_horizon";
+    }>>;
     readonly observedBy: z.ZodOptional<z.ZodEnum<{
         unavailable: "unavailable";
         agent_claim: "agent_claim";

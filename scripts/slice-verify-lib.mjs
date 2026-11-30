@@ -12,6 +12,129 @@ export { extractFrontMatter, parseSliceVerifyYaml };
 const SLICE_ID_RE = /\b(S\d+|Phase[- ]?\d+)\b/gi;
 const VERIFY_FILE_RE = /-verify-/i;
 
+const LIMIT_RE = /^(<=|>=|<|>|==)\s*(-?\d+(?:\.\d+)?)$/;
+const CONTROL_FAILED = new Set(["failed", "fail"]);
+const CONTROL_PASSED = new Set(["passed", "pass"]);
+
+/**
+ * Does `value` satisfy `limit` (e.g. "<= 16.7")? Returns null when the limit does not parse.
+ * @param {number} value @param {string} limit
+ */
+export function satisfiesLimit(value, limit) {
+  const m = LIMIT_RE.exec(limit.trim());
+  if (!m) return null;
+  const bound = Number(m[2]);
+  switch (m[1]) {
+    case "<=":
+      return value <= bound;
+    case ">=":
+      return value >= bound;
+    case "<":
+      return value < bound;
+    case ">":
+      return value > bound;
+    default:
+      return value === bound;
+  }
+}
+
+/**
+ * Hard errors for one verify row. A control that ran and did not fail is WEAK, never PASS.
+ * @param {import("./slice-verify-yaml.mjs").VerifyEntry} entry @param {number} i @param {string} fileLabel
+ */
+function verifyEntryErrors(entry, i, fileLabel) {
+  /** @type {string[]} */
+  const errors = [];
+  const at = `${fileLabel}: verify[${i}]`;
+  if (entry.kind === "check") {
+    if (entry.value === undefined || Number.isNaN(entry.value)) {
+      errors.push(`${at} check '${entry.check}' missing numeric value`);
+    }
+    if (!entry.limit?.trim()) {
+      errors.push(`${at} check '${entry.check}' missing limit (e.g. '<= 16.7')`);
+    } else if (entry.value !== undefined && !Number.isNaN(entry.value)) {
+      const ok = satisfiesLimit(entry.value, entry.limit);
+      if (ok === null) {
+        errors.push(`${at} limit '${entry.limit}' must be <=, >=, <, > or == followed by a number`);
+      } else if (!ok) {
+        errors.push(`${at} check '${entry.check}' FAIL: ${entry.value} not ${entry.limit}`);
+      }
+    }
+    if (!entry.control?.trim()) {
+      errors.push(
+        `${at} check '${entry.check}' names no control; every check needs a deliberately broken input that must fail`
+      );
+    } else if (CONTROL_PASSED.has(entry.control_result ?? "")) {
+      errors.push(`${at} WEAK: control '${entry.control}' passed, so the check proves nothing`);
+    } else if (!CONTROL_FAILED.has(entry.control_result ?? "")) {
+      errors.push(`${at} control_result must be 'failed' (got '${entry.control_result ?? ""}')`);
+    }
+    return errors;
+  }
+  if (!entry.cmd?.trim()) errors.push(`${at} missing cmd`);
+  if (entry.exit === undefined || Number.isNaN(entry.exit)) {
+    errors.push(`${at} missing numeric exit`);
+  } else if (entry.exit !== 0) {
+    errors.push(`${at} exit=${entry.exit} (expected 0 for ship)`);
+  }
+  if (entry.control?.trim()) {
+    if (entry.control_exit === undefined || Number.isNaN(entry.control_exit)) {
+      errors.push(`${at} control '${entry.control}' missing numeric control_exit`);
+    } else if (entry.control_exit === 0) {
+      errors.push(`${at} WEAK: control '${entry.control}' exited 0, so the check proves nothing`);
+    }
+  }
+  return errors;
+}
+
+/**
+ * Findings that do not block validation by default: WEAK rows (a cmd row with no control),
+ * gaps (no independent review) and owner decisions (pass under a recorded decision).
+ * @param {ReturnType<typeof parseSliceVerifyYaml>} fm
+ * @param {string} [fileLabel]
+ */
+export function assessSliceVerifyFrontMatter(fm, fileLabel = "slice verify") {
+  /** @type {string[]} */
+  const weak = [];
+  /** @type {string[]} */
+  const gaps = [];
+  /** @type {string[]} */
+  const decisions = [];
+  for (const [i, entry] of (fm.verify ?? []).entries()) {
+    if (entry.kind === "cmd" && !entry.control?.trim()) {
+      weak.push(`${fileLabel}: verify[${i}] WEAK: '${entry.cmd}' names no control that must fail`);
+    }
+  }
+  if (fm.checker?.kind !== "task") {
+    gaps.push(
+      `${fileLabel}: no independent review (checker.kind=${fm.checker?.kind ?? "missing"}); a verify file is not a review`
+    );
+  }
+  if (fm.owner_decision?.quote?.trim()) {
+    const where = fm.owner_decision.status_doc?.trim() ? ` (${fm.owner_decision.status_doc})` : "";
+    decisions.push(
+      `${fileLabel}: pass under owner decision at ${fm.owner_decision.at ?? "?"}${where}: "${fm.owner_decision.quote}"`
+    );
+  }
+  return { weak, gaps, decisions };
+}
+
+/**
+ * Pointer form: the report file must exist and hold a table with a Control column.
+ * @param {string} projectPath @param {string} report @param {string} fileLabel
+ */
+export function pointerReportErrors(projectPath, report, fileLabel) {
+  const path = join(projectPath, report);
+  if (!existsSync(path)) return [`${fileLabel}: report '${report}' not found`];
+  const body = readFileSync(path, "utf8");
+  const hasControlTable = body
+    .split("\n")
+    .some((line) => line.trim().startsWith("|") && /\|\s*control\s*\|/i.test(line));
+  return hasControlTable
+    ? []
+    : [`${fileLabel}: report '${report}' has no table with a Control column`];
+}
+
 /**
  * @param {ReturnType<typeof parseSliceVerifyYaml>} fm
  * @param {string} [fileLabel]
@@ -45,18 +168,24 @@ export function validateSliceVerifyFrontMatter(fm, fileLabel = "slice verify") {
     errors.push(`${fileLabel}: checker.kind must be 'task' or 'USER-SKIP-REVIEW' (got '${kind}')`);
   }
 
+  const pointerForm = Boolean(fm.report?.trim());
   if (!Array.isArray(fm.verify) || fm.verify.length === 0) {
-    errors.push(`${fileLabel}: 'verify' must list at least one command`);
+    if (!pointerForm) {
+      errors.push(
+        `${fileLabel}: 'verify' must list at least one cmd or check row (or set 'report' for the pointer form)`
+      );
+    }
   } else {
     for (const [i, entry] of fm.verify.entries()) {
-      if (!entry.cmd?.trim()) {
-        errors.push(`${fileLabel}: verify[${i}] missing cmd`);
-      }
-      if (entry.exit === undefined || Number.isNaN(entry.exit)) {
-        errors.push(`${fileLabel}: verify[${i}] missing numeric exit`);
-      } else if (entry.exit !== 0) {
-        errors.push(`${fileLabel}: verify[${i}] exit=${entry.exit} (expected 0 for ship)`);
-      }
+      errors.push(...verifyEntryErrors(entry, i, fileLabel));
+    }
+  }
+
+  if (fm.owner_decision) {
+    if (!fm.owner_decision.at?.trim() || !fm.owner_decision.quote?.trim()) {
+      errors.push(
+        `${fileLabel}: owner_decision requires 'at' and 'quote' (the owner's words, recorded the same turn)`
+      );
     }
   }
 
@@ -124,16 +253,22 @@ export function extractPlanSliceIds(planContent) {
 
 /**
  * @param {string} projectPath
- * @param {{ strictPlan?: boolean }} [opts]
+ * @param {{ strictPlan?: boolean, requireControls?: boolean }} [opts]
  */
 export function validateSliceVerifyProject(projectPath, opts = {}) {
   const auditsDir = join(projectPath, "docs", "audits");
   const files = findSliceVerifyFiles(auditsDir);
   /** @type {string[]} */
   const errors = [];
+  /** @type {string[]} */
+  const weak = [];
+  /** @type {string[]} */
+  const gaps = [];
+  /** @type {string[]} */
+  const decisions = [];
 
   if (files.length === 0 && !opts.strictPlan) {
-    return { skipped: true, files: [], errors: [] };
+    return { skipped: true, files: [], errors: [], weak, gaps, decisions };
   }
 
   /** @type {Map<string, string>} slice -> file */
@@ -149,8 +284,14 @@ export function validateSliceVerifyProject(projectPath, opts = {}) {
     if (yaml) {
       const fm = parseSliceVerifyYaml(yaml);
       if (fm.slice) sliceByFile.set(fm.slice, label);
+      if (fm.report?.trim()) errors.push(...pointerReportErrors(projectPath, fm.report, label));
+      const a = assessSliceVerifyFrontMatter(fm, label);
+      weak.push(...a.weak);
+      gaps.push(...a.gaps);
+      decisions.push(...a.decisions);
     }
   }
+  if (opts.requireControls) errors.push(...weak);
 
   if (opts.strictPlan) {
     const plansDir = join(projectPath, "docs", "plans");
@@ -180,5 +321,5 @@ export function validateSliceVerifyProject(projectPath, opts = {}) {
     }
   }
 
-  return { skipped: false, files, errors };
+  return { skipped: false, files, errors, weak, gaps, decisions };
 }

@@ -131,6 +131,27 @@ export type RunTimeline = {
         responseModel: string;
         observedBy: TimelineModel["observedBy"];
     }>;
+    /**
+     * Per-worker cost rollup (ADR-0030) from usage lines that carry a workerId. costUsd is null
+     * when no line for that worker reported a cost; it is never estimated.
+     */
+    workers: TimelineWorker[];
+    /** Sum of reported costUsd over all usage lines; null when none reported a cost. */
+    costUsd: number | null;
+};
+export type TimelineWorker = {
+    workerId: string;
+    lines: number;
+    inputTokens: number;
+    outputTokens: number;
+    costUsd: number | null;
+    modelTiers: string[];
+    models: string[];
+};
+/** Group usage lines by workerId. Pure; order follows first appearance. */
+export declare function rollupWorkers(usage: TrailRecord[]): {
+    workers: TimelineWorker[];
+    costUsd: number | null;
 };
 export type TimelineTrails = {
     steps: RunLogEntry[];

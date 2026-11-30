@@ -1750,3 +1750,268 @@ describe("failed gates never advance", () => {
     expect("error" in r).toBe(false);
   });
 });
+
+describe("probe phase (ADR-0030)", () => {
+  const fullDev3 = {
+    plan: "p",
+    skepticPassed: true,
+    priorArt: "pa",
+    planArtifactPath: "docs/plans/x.md",
+    planSummary: "sum",
+  };
+  const go = {
+    verdict: "go",
+    target: "glTF importer writes skinned meshes",
+    stopRule: "importer drops skin weights",
+    minutes: 12,
+    evidence: "node probe.mjs: 3/3 meshes skinned, 41 ms import",
+  };
+
+  it("plan steps offer the probe opt-in", () => {
+    for (const [wt, step] of [
+      ["full_dev", 2],
+      ["unreal_feature", 1],
+      ["godot_feature", 1],
+      ["feature_program", 2],
+    ] as const) {
+      expect(workflowSteps[wt][step].instruction).toContain("probe: true");
+    }
+  });
+
+  it("no probe flag: full_dev step 3 routes specialists as before", () => {
+    const r = getWorkflowStep("full_dev", 3, fullDev3) as WorkflowStepResult;
+    expect(r.workflowPhase).toBeUndefined();
+    expect(r.instruction).toContain("specialists.json");
+  });
+
+  it("probe: true without a result returns the probe phase on the same step", () => {
+    const r = getWorkflowStep("full_dev", 3, { ...fullDev3, probe: true });
+    assertWorkflowStepResultShape(r);
+    const w = r as WorkflowStepResult;
+    expect(w.workflowPhase).toBe("probe");
+    expect(w.nextStep).toBe(3);
+    expect(w.requiredInputs).toEqual(["probeResult"]);
+    expect(w.instruction).toContain("PROBE PHASE");
+    expect(w.instruction).toContain("15 minutes");
+    expect(w.instruction).toContain("stop rule");
+    expect(w.suggestedModelTier!.tier).toBe("standard");
+  });
+
+  it("probe runs before the GitHub Issues phase", () => {
+    const w = getWorkflowStep("full_dev", 3, {
+      ...fullDev3,
+      probe: true,
+      createGithubIssues: true,
+    }) as WorkflowStepResult;
+    expect(w.workflowPhase).toBe("probe");
+  });
+
+  it("a go probe within budget proceeds to the normal step", () => {
+    const w = getWorkflowStep("full_dev", 3, {
+      ...fullDev3,
+      probe: true,
+      probeResult: go,
+    }) as WorkflowStepResult;
+    expect(w.workflowPhase).toBeUndefined();
+    expect(w.instruction).toContain("specialists.json");
+  });
+
+  it("a go probe over 15 minutes is refused: the stop rule fired", () => {
+    const r = getWorkflowStep("full_dev", 3, {
+      ...fullDev3,
+      probe: true,
+      probeResult: { ...go, minutes: 16 },
+    });
+    expect((r as { error: string }).error).toContain("over the 15-minute budget");
+  });
+
+  it("a stop probe loops back to the plan step and forbids the build", () => {
+    const w = getWorkflowStep("full_dev", 3, {
+      ...fullDev3,
+      probe: true,
+      probeResult: { ...go, verdict: "stop", minutes: 10 },
+    }) as WorkflowStepResult;
+    expect(w.workflowPhase).toBe("probe");
+    expect(w.nextStep).toBe(2);
+    expect(w.gate).toBe("human");
+    expect(w.instruction).toContain("PROBE STOPPED");
+    expect(w.instruction).toContain("Do not build");
+    expect(w.requiredInputs).toEqual(workflowSteps.full_dev[2].requiredFromState);
+  });
+
+  it("rejects malformed probe results with the missing fields named", () => {
+    const r = getWorkflowStep("full_dev", 3, {
+      ...fullDev3,
+      probe: true,
+      probeResult: { verdict: "maybe", minutes: -1 },
+    });
+    const e = (r as { error: string }).error;
+    expect(e).toContain("verdict");
+    expect(e).toContain("target");
+    expect(e).toContain("stopRule");
+    expect(e).toContain("evidence");
+    expect(e).toContain("minutes");
+  });
+
+  it("probeResultError covers non-records and a valid record", async () => {
+    const { probeResultError } = await import("./workflows.js");
+    expect(probeResultError("go")).toContain("must be a record");
+    expect(probeResultError(["go"])).toContain("must be a record");
+    expect(probeResultError(null)).toContain("must be a record");
+    expect(probeResultError(go)).toBeUndefined();
+    expect(probeResultError({ ...go, minutes: Number.NaN })).toContain("minutes");
+    expect(probeResultError({ ...go, target: "  " })).toContain("target");
+  });
+
+  it("engine_feature step 2 probes before the engine build (unreal and godot)", () => {
+    for (const engine of ["unreal", "godot"] as const) {
+      const versionKeys =
+        engine === "unreal"
+          ? { ueVersion: "5.7", ueMcpServer: "x" }
+          : { godotVersion: "4.4", godotMcpServer: "x" };
+      const state = {
+        engine,
+        discoverySpec: "s",
+        ...versionKeys,
+        plan: "p",
+        skepticPassed: true,
+        skepticVerdict: "proceed",
+        probe: true,
+      };
+      const w = getWorkflowStep("engine_feature", 2, state) as WorkflowStepResult;
+      expect(w.workflowPhase).toBe("probe");
+      expect(w.instruction).toContain(`workflow_step('${engine}_feature', step=2)`);
+      const back = getWorkflowStep("engine_feature", 2, {
+        ...state,
+        probeResult: { ...go, verdict: "stop" },
+      }) as WorkflowStepResult;
+      expect(back.nextStep).toBe(1);
+    }
+  });
+
+  it("feature_program step 3 probes before slice fan-out", () => {
+    const w = getWorkflowStep("feature_program", 3, {
+      slices: [{ id: "s1", title: "S1", ownedPaths: ["a/"], dependsOn: [] }],
+      slicesPlanned: true,
+      probe: true,
+    }) as WorkflowStepResult;
+    expect(w.workflowPhase).toBe("probe");
+    expect(w.parallel).toBeUndefined();
+  });
+
+  it("probe flag on a step without a probe slot is ignored", () => {
+    const w = getWorkflowStep("full_dev", 2, { priorArt: "pa", probe: true }) as WorkflowStepResult;
+    expect(w.workflowPhase).toBeUndefined();
+    const d = getWorkflowStep("design", 0, { probe: true }) as WorkflowStepResult;
+    expect(d.workflowPhase).toBeUndefined();
+  });
+});
+
+describe("brief-provided discovery (ADR-0030)", () => {
+  it("project_kickoff step 0 writes the spec from the brief with one confirm", () => {
+    const w = getWorkflowStep("project_kickoff", 0, {
+      briefProvided: true,
+      brief: "A tile-based puzzle game for the web.",
+    }) as WorkflowStepResult;
+    assertWorkflowStepResultShape(w);
+    expect(w.instruction).toContain("BRIEF PROVIDED");
+    expect(w.instruction).toContain("Assumption:");
+    expect(w.instruction).toContain("one confirm");
+    expect(w.instruction).toContain("do not echo the brief");
+    expect(w.instruction).toContain("discoveryPath");
+    expect(w.instruction).not.toContain("Present all sections");
+    expect(w.nextStep).toBe(1);
+  });
+
+  it("full_dev step 0 folds the generative-media question into the single confirm", () => {
+    const w = getWorkflowStep("full_dev", 0, {
+      briefProvided: true,
+      briefPath: "docs/brief.md",
+    }) as WorkflowStepResult;
+    expect(w.instruction).toContain("state.briefPath: docs/brief.md");
+    expect(w.instruction).toContain("includeGenerativeMedia");
+  });
+
+  it("feature_program keeps the flag gate and asks slug and branch in the same confirm", async () => {
+    const off = getWorkflowStep("feature_program", 0, { briefProvided: true, brief: "b" });
+    expect((off as { error: string }).error).toContain("featureProgram");
+    const { briefStep0 } = await import("./workflows.js");
+    const r = briefStep0("feature_program", { briefProvided: true, brief: "b" });
+    expect(r && "instruction" in r ? r.instruction : "").toContain("programSlug");
+    expect(r && "instruction" in r ? r.instruction : "").toContain("programBranch");
+  });
+
+  it("refuses the brief path under intent involved and without a brief", () => {
+    const inv = getWorkflowStep("full_dev", 0, {
+      briefProvided: true,
+      brief: "b",
+      intent: "involved",
+    });
+    expect((inv as { error: string }).error).toContain("intent 'involved'");
+    const none = getWorkflowStep("project_kickoff", 0, { briefProvided: true, brief: "  " });
+    expect((none as { error: string }).error).toContain("state.brief");
+  });
+
+  it("without the flag, or on a workflow with no brief path, step 0 is unchanged", () => {
+    const w = getWorkflowStep("project_kickoff", 0, { brief: "b" }) as WorkflowStepResult;
+    expect(w.instruction).toContain("pn-discovery-questionnaire");
+    expect(w.instruction).not.toContain("BRIEF PROVIDED");
+    const d = getWorkflowStep("design", 0, { briefProvided: true }) as WorkflowStepResult;
+    expect(d.instruction).not.toContain("BRIEF PROVIDED");
+  });
+});
+
+describe("harness-correct model hints (ADR-0030)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("workflow_step names Claude Code models when PNCORE_HARNESS=claude_code", () => {
+    vi.stubEnv("PNCORE_HARNESS", "claude_code");
+    const w = getWorkflowStep("full_dev", 2, { priorArt: "pa" }) as WorkflowStepResult;
+    expect(w.suggestedModelTier!.harness).toBe("claude_code");
+    expect(w.suggestedModelTier!.model).toBe("opus");
+    expect(w.suggestedModelTier!.effort).toBe("high");
+    expect(w.suggestedModelTier!.harnessSource).toBe("explicit");
+    expect(w.instruction).toContain("opus, effort high on Claude Code");
+    expect(w.instruction).not.toContain("claude-opus-4-8-thinking-high");
+  });
+
+  it("parallel tasks carry Claude Code subagent hints and the per-worker cost line", () => {
+    vi.stubEnv("PNCORE_HARNESS", "claude_code");
+    const w = getWorkflowStep("feature_program", 3, {
+      slices: [
+        { id: "a", title: "A", ownedPaths: ["a/"], dependsOn: [] },
+        { id: "b", title: "B", ownedPaths: ["b/"], dependsOn: [] },
+      ],
+      slicesPlanned: true,
+      leadModelTier: "long_horizon",
+    }) as WorkflowStepResult;
+    expect(w.subagentTierHints!.builder!.model).toBe("sonnet");
+    expect(w.subagentTierHints!.delta_reviewer!.effort).toBe("low");
+    for (const t of w.tasks!) {
+      expect(t.instruction).toContain("sonnet, effort medium on Claude Code");
+      expect(t.instruction).toContain(`workerId: "${t.id}"`);
+      expect(t.instruction).toContain("report_usage");
+    }
+  });
+
+  it("modelHarness: argument wins, detection next, Cursor default", async () => {
+    const { modelHarness } = await import("./workflows.js");
+    expect(modelHarness({ harness: "pi" })).toEqual({ harness: "pi", source: "argument" });
+    const empty = { cwd: "/nonexistent-pncore-dir", env: {} };
+    expect(modelHarness(empty)).toEqual({ harness: "cursor", source: "default" });
+    expect(modelHarness({ ...empty, env: { CLAUDECODE: "1" } })).toEqual({
+      harness: "claude_code",
+      source: "env",
+    });
+    expect(modelHarness({ ...empty, env: { PNCORE_HARNESS: "codex" } })).toEqual({
+      harness: "codex",
+      source: "explicit",
+    });
+  });
+
+  it("resolveStepTier takes an explicit harness", () => {
+    const s = resolveStepTier("full_dev", 2, { harness: "codex", source: "argument" });
+    expect(s!.harness).toBe("codex");
+    expect(s!.effort).toBe("high");
+  });
+});

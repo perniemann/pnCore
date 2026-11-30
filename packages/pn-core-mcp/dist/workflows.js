@@ -11,6 +11,7 @@ import { fullDevAcceptance } from "./delivery-acceptance.js";
 import { applySkepticGateStateChecks } from "./skeptic-gate-state.js";
 import { debug } from "./debug.js";
 import { applyOrchestrationLead } from "./orchestration-lead.js";
+import { detectHarness } from "./harness.js";
 import { applyTierAlias, buildSuggestedTier, isModelTier, renderTierHint, resolveTournamentBuilderModel, } from "./model-tiers.js";
 /** Terminal-step reminder — only emitted when Paperclip env vars are configured. */
 function paperclipWorkflowHint() {
@@ -20,6 +21,8 @@ function paperclipWorkflowHint() {
 }
 const HANDOFF_AFTER_STEP = " After completing this step, checkpoint it in one call: workflow_state_save({ state, run_id: <run_id from the latest workflow_step response>, step: <this step index>, summary: <short bullet summary>, expected_revision: <meta.revision from your last workflow_state_load or the revision your last save returned; 0 for a new file> }) — it appends the handoff line and commits the state under one revision; on REVISION_CONFLICT reload and retry. Only if commit mode is unavailable, call workflow_handoff_append with run_id, this step index, and the summary. Echo run_id on every workflow_step call.";
 const GATE_STATE_FROM_CONFIRM = " Pass gate keys as structured records from workflow_confirm: { verdict, go_no_go, gate_id, confirmed_at } — not bare true (required when intent is involved or strictSkepticGates is enabled).";
+/** Appended to plan steps whose next step can run the probe phase (ADR-0030). */
+const PROBE_OPT_IN = " Optional: set probe: true when the plan rests on an unproven tool route or a performance ceiling; the next step then runs a 10-15 minute feasibility probe with a stop rule before any build work.";
 function withHandoff(steps) {
     return steps.map((s) => ({ ...s, instruction: s.instruction + HANDOFF_AFTER_STEP }));
 }
@@ -100,7 +103,8 @@ const fullDevSteps = [
     {
         instruction: "Load get_skill('pn-writing-plans'). Create plan from discoverySpec and priorArt. Save to docs/plans/. Set state.planArtifactPath and state.planSummary (≤800 words). Update the project-context file (or AGENTS.md pncore block) if present. Run get_skill('pn-skeptic-challenge') on the plan — output both. After user confirms, call workflow_step(step=3) with state: { plan, skepticPassed: <gate record from workflow_confirm>, planArtifactPath, planSummary }." +
             GATE_STATE_FROM_CONFIRM +
-            " Optional: set **createGithubIssues: true** to run gated GitHub Issue slicing on step 3 (get_skill('pn-github-vertical-slices') via official GitHub MCP) before specialist routing.",
+            " Optional: set **createGithubIssues: true** to run gated GitHub Issue slicing on step 3 (get_skill('pn-github-vertical-slices') via official GitHub MCP) before specialist routing." +
+            PROBE_OPT_IN,
         gate: "human",
         nextStep: 3,
         requiredFromState: ["priorArt"],
@@ -500,7 +504,8 @@ const unrealFeatureSteps = [
     },
     {
         instruction: "Run get_skill('pn-api-probe') targeting the UE version and ueMcpServer tool surface from discoverySpec (focus on unreal Python module, EditorScriptingUtilities, K2Node deprecations per the UE 5.7 probe targets section). Then produce a feature plan (implementation approach, Blueprint/actor/material scope, UE subsystems, acceptance criteria). REQUIRED: run get_skill('pn-skeptic-challenge') on the plan — output both plan and skeptic verdict. After user confirms, call workflow_step(step=2) with state: { apiProbe, plan, skepticPassed: <gate record from workflow_confirm>, skepticVerdict }." +
-            GATE_STATE_FROM_CONFIRM,
+            GATE_STATE_FROM_CONFIRM +
+            PROBE_OPT_IN,
         gate: "human",
         nextStep: 2,
         requiredFromState: ["discoverySpec", "ueVersion", "ueMcpServer"],
@@ -542,7 +547,8 @@ const godotFeatureSteps = [
     },
     {
         instruction: "Run get_skill('pn-api-probe') targeting the Godot version and godotMcpServer tool surface from discoverySpec (focus on GDScript API changes, deprecated nodes, GDExtension compatibility, TileMapLayer migration per the Godot 4.x probe targets section). Then produce a feature plan (implementation approach, node/scene/script scope, Godot subsystems, acceptance criteria). REQUIRED: run get_skill('pn-skeptic-challenge') on the plan — output both plan and skeptic verdict. After user confirms, call workflow_step(step=2) with state: { apiProbe, plan, skepticPassed: <gate record from workflow_confirm>, skepticVerdict }." +
-            GATE_STATE_FROM_CONFIRM,
+            GATE_STATE_FROM_CONFIRM +
+            PROBE_OPT_IN,
         gate: "human",
         nextStep: 2,
         requiredFromState: ["discoverySpec", "godotVersion", "godotMcpServer"],
@@ -830,7 +836,8 @@ const featureProgramSteps = [
         tierRationale: "DAG design + contract authoring across the program.",
     },
     {
-        instruction: "Per-slice planning. Run get_skill('pn-writing-plans') for each slice. Save each plan to docs/plans/<programSlug>/<sliceId>.md. Set slices[i].planArtifactPath and slices[i].planSummary (≤500 words each). Run get_skill('pn-skeptic-challenge') on each plan. After all plans are confirmed, call workflow_step('feature_program', step=3) with state: { slices (with planArtifactPath and planSummary populated for every slice), slicesPlanned: true }.",
+        instruction: "Per-slice planning. Run get_skill('pn-writing-plans') for each slice. Save each plan to docs/plans/<programSlug>/<sliceId>.md. Set slices[i].planArtifactPath and slices[i].planSummary (≤500 words each). Run get_skill('pn-skeptic-challenge') on each plan. After all plans are confirmed, call workflow_step('feature_program', step=3) with state: { slices (with planArtifactPath and planSummary populated for every slice), slicesPlanned: true }." +
+            PROBE_OPT_IN,
         gate: "model",
         nextStep: 3,
         requiredFromState: ["slices", "contractsPath"],
@@ -903,7 +910,7 @@ export const PUBLIC_WORKFLOW_TYPES = Object.keys(workflowSteps).filter((t) => !I
  * overrides and global tier aliases from features.json / PNCORE_FEATURES.
  * Used by the suggest_model_tier MCP tool and by withTierHint() below.
  */
-export function resolveStepTier(workflowType, step) {
+export function resolveStepTier(workflowType, step, model = modelHarness()) {
     const steps = workflowSteps[workflowType];
     if (!steps || step < 0 || step >= steps.length)
         return null;
@@ -914,7 +921,20 @@ export function resolveStepTier(workflowType, step) {
     const override = features.modelTierOverrides[overrideKey];
     const beforeAlias = override && isModelTier(override) ? override : stepTier;
     const finalTier = applyTierAlias(beforeAlias, features.tierAliases);
-    return buildSuggestedTier(finalTier, def.tierRationale);
+    return buildSuggestedTier(finalTier, def.tierRationale, model.harness, model.source);
+}
+/**
+ * Harness whose model ids the hints name (ADR-0030): PNCORE_HARNESS, then process env, then
+ * workspace folders (same precedence as harness_detect); Cursor when nothing is detected.
+ */
+export function modelHarness(opts = {}) {
+    if (opts.harness)
+        return { harness: opts.harness, source: "argument" };
+    const d = detectHarness({ cwd: opts.cwd, env: opts.env });
+    if (d.primary === null)
+        return { harness: "cursor", source: "default" };
+    const ev = d.evidence.find((e) => e.harness === d.primary);
+    return { harness: d.primary, source: ev?.source ?? "default" };
 }
 /**
  * Attach `suggestedModelTier` to a WorkflowStepResult and prepend a short
@@ -928,12 +948,13 @@ export function resolveStepTier(workflowType, step) {
 function withTierHint(result, workflowType, step, state, override) {
     let suggested;
     const features = loadFeatures();
+    const model = modelHarness();
     if (override) {
         const aliased = applyTierAlias(override.tier, features.tierAliases);
-        suggested = buildSuggestedTier(aliased, override.rationale);
+        suggested = buildSuggestedTier(aliased, override.rationale, model.harness, model.source);
     }
     else {
-        suggested = resolveStepTier(workflowType, step);
+        suggested = resolveStepTier(workflowType, step, model);
     }
     let enriched = result;
     if (suggested !== null) {
@@ -951,6 +972,7 @@ function withTierHint(result, workflowType, step, state, override) {
     return applyOrchestrationLead(enriched, state, {
         tierAliases: features.tierAliases,
         parallel: enriched.parallel === true,
+        harness: model.harness,
     });
 }
 function loadSpecialistsConfig() {
@@ -1001,6 +1023,124 @@ export function failedGateKey(workflowType, step, state, requiredFromState) {
 const RETIRED_WORKFLOW_TYPES = {
     svg_create: "svg_create was retired in 0.22.0 (ADR-0024): use image_create with imageSpec.format 'svg'.",
 };
+// ─── Probe phase (ADR-0030) ─────────────────────────────────────────────────
+/** Minutes a feasibility probe may run before its stop rule ends it. */
+export const PROBE_BUDGET_MINUTES = 15;
+/** Build-entry step (probe runs here when state.probe is true) and the plan step a stop returns to. */
+export const PROBE_STEPS = {
+    full_dev: { step: 3, planStep: 2 },
+    unreal_feature: { step: 2, planStep: 1 },
+    godot_feature: { step: 2, planStep: 1 },
+    feature_program: { step: 3, planStep: 2 },
+};
+/** Error text when `v` is not a usable probeResult record, else undefined. */
+export function probeResultError(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v)) {
+        return "probeResult must be a record { verdict, target, stopRule, minutes, evidence }.";
+    }
+    const r = v;
+    const missing = [];
+    if (r.verdict !== "go" && r.verdict !== "stop")
+        missing.push("verdict ('go' | 'stop')");
+    for (const k of ["target", "stopRule", "evidence"]) {
+        if (typeof r[k] !== "string" || r[k].trim() === "")
+            missing.push(k);
+    }
+    if (typeof r.minutes !== "number" || !Number.isFinite(r.minutes) || r.minutes < 0) {
+        missing.push("minutes (number ≥ 0)");
+    }
+    return missing.length > 0
+        ? `probeResult is missing or invalid: ${missing.join(", ")}.`
+        : undefined;
+}
+function probeInstruction(workflowType, step) {
+    return (`PROBE PHASE (state.probe is true): before any build work, spend at most ${PROBE_BUDGET_MINUTES} minutes proving the plan's riskiest assumption: the riskiest tool route (an MCP tool, engine API, importer, exporter or file format the build depends on) or the performance ceiling (frame time, memory, latency, file size at the target scale). ` +
+        "Write the stop rule before you start: the observation that ends the probe with verdict stop (e.g. 'the tool cannot write the asset type', 'frame time above 16.7 ms at the target count'). " +
+        "Build the smallest throwaway that exercises it; do not start the build and do not keep the throwaway. " +
+        `At minute ${PROBE_BUDGET_MINUTES} stop whether done or not: an unfinished probe is a stop. ` +
+        `Then call workflow_step('${workflowType}', step=${step}) with the same state plus probeResult: { verdict: 'go' | 'stop', target, stopRule, minutes, evidence } where evidence names the command, the numbers measured and any artifact path.` +
+        HANDOFF_AFTER_STEP);
+}
+/**
+ * Probe gate for the build-entry step. Returns a result or error to send back, or null when
+ * the step proceeds normally (no probe requested, or the probe passed).
+ */
+function probePhase(workflowType, step, state) {
+    const at = PROBE_STEPS[workflowType];
+    if (!at || at.step !== step || state.probe !== true)
+        return null;
+    if (state.probeResult === undefined || state.probeResult === null) {
+        return withTierHint({
+            instruction: probeInstruction(workflowType, step),
+            nextStep: step,
+            requiredInputs: ["probeResult"],
+            gate: "model",
+            done: false,
+            workflowPhase: "probe",
+        }, workflowType, step, state, {
+            tier: "standard",
+            rationale: "Timeboxed feasibility probe; the stop rule decides, not the model.",
+        });
+    }
+    const invalid = probeResultError(state.probeResult);
+    if (invalid)
+        return { error: `Step ${step} probe: ${invalid}` };
+    const r = state.probeResult;
+    if (r.verdict === "go" && r.minutes > PROBE_BUDGET_MINUTES) {
+        return {
+            error: `Step ${step} probe ran ${r.minutes} minutes, over the ${PROBE_BUDGET_MINUTES}-minute budget. The stop rule ends an overrunning probe: record verdict 'stop' and replan, or narrow the target and probe again with probeResult cleared.`,
+        };
+    }
+    if (r.verdict === "stop") {
+        return withTierHint({
+            instruction: `PROBE STOPPED on '${r.target}' (stop rule: ${r.stopRule}). Evidence: ${r.evidence}. Do not build. Return to planning: call workflow_step('${workflowType}', step=${at.planStep}) with the existing state, probeResult kept as evidence, and a revised plan that removes or replaces the blocked route. After the revised plan passes skeptic, either clear probe or set probeResult: null to probe the new route.` +
+                HANDOFF_AFTER_STEP,
+            nextStep: at.planStep,
+            requiredInputs: requiredAt(workflowType, at.planStep),
+            gate: "human",
+            done: false,
+            workflowPhase: "probe",
+        }, workflowType, step, state, { tier: "premium", rationale: "Replan around a blocked route found by the probe." });
+    }
+    return null;
+}
+function requiredAt(workflowType, step) {
+    return workflowSteps[workflowType]?.[step]?.requiredFromState ?? [];
+}
+// ─── Brief-provided discovery (ADR-0030) ────────────────────────────────────
+const BRIEF_NEXT_STATE = {
+    full_dev: "{ discoverySpec, includeGenerativeMedia, briefProvided: true } (put the generative-media yes/no question in the same confirm)",
+    project_kickoff: "{ discoverySpec, discoveryPath, briefProvided: true }",
+    feature_program: "{ discoveryPath, programSlug, programBranch, briefProvided: true } (put the program slug and branch in the same confirm)",
+};
+/**
+ * Step-0 instruction when the user supplied a complete brief (state.briefProvided). Returns
+ * null when the workflow has no brief path or the brief flag is off.
+ */
+export function briefStep0(workflowType, state) {
+    const next = BRIEF_NEXT_STATE[workflowType];
+    if (!next || state.briefProvided !== true)
+        return null;
+    if (state.intent === "involved") {
+        return {
+            error: "briefProvided conflicts with intent 'involved': involved runs gate every discovery section. Drop briefProvided or change intent.",
+        };
+    }
+    const brief = typeof state.brief === "string" ? state.brief.trim() : "";
+    const briefPath = typeof state.briefPath === "string" ? state.briefPath.trim() : "";
+    if (brief === "" && briefPath === "") {
+        return {
+            error: "briefProvided requires state.brief (the brief text) or state.briefPath (workspace path to it).",
+        };
+    }
+    return {
+        instruction: "BRIEF PROVIDED: the user supplied a complete product brief and asked not to restate it. Load get_skill('pn-discovery-questionnaire') and follow § Brief mode. " +
+            `Write the discovery spec from the brief (${briefPath !== "" ? `state.briefPath: ${briefPath}` : "state.brief"}) to docs/discovery/YYYY-MM-DD-<slug>.md: map the brief onto the spec sections, do not echo the brief back, and mark every value the brief does not state as 'Assumption: <value>'. Security and backend items the brief leaves open are assumptions too, never silent defaults. ` +
+            "Replace the per-section gates with one confirm (ask_question or workflow_confirm): list only the numbered assumptions with the value you chose and accept one short answer that confirms or corrects them. Record the answer in the spec with the user's words. " +
+            `After the user confirms, call workflow_step(step=1) with state: ${next}.` +
+            HANDOFF_AFTER_STEP,
+    };
+}
 export function getWorkflowStep(workflowType, step, state) {
     // engine_feature: routes to unreal_feature or godot_feature based on state.engine.
     if (workflowType === "engine_feature") {
@@ -1094,6 +1234,9 @@ export function getWorkflowStep(workflowType, step, state) {
             };
         }
     }
+    const probe = probePhase(workflowType, step, state);
+    if (probe)
+        return probe;
     // full_dev step 3: optional gated GitHub Issues phase before specialist routing (same step index)
     if (workflowType === "full_dev" &&
         step === 3 &&
@@ -1127,7 +1270,8 @@ export function getWorkflowStep(workflowType, step, state) {
             instruction =
                 "Load get_skill('pn-writing-plans'). Create plan from discoverySpec + priorArt. Save to docs/plans/. Run get_skill('pn-skeptic-challenge') — output both. REQUIRED: wait for user confirmation. After confirmed, call workflow_step(step=3) with state: { plan, skepticPassed: <gate record from workflow_confirm>, intent: 'involved', planArtifactPath, planSummary }." +
                     GATE_STATE_FROM_CONFIRM +
-                    " Optional: **createGithubIssues: true** for gated GitHub Issue slicing on step 3 before specialists.";
+                    " Optional: **createGithubIssues: true** for gated GitHub Issue slicing on step 3 before specialists." +
+                    PROBE_OPT_IN;
         }
         else if (step === 3) {
             instruction =
@@ -1139,6 +1283,13 @@ export function getWorkflowStep(workflowType, step, state) {
                     RELEVANT_GUIDANCE_ONLY +
                     GATE_STATE_FROM_CONFIRM;
         }
+    }
+    if (step === 0) {
+        const brief = briefStep0(workflowType, state);
+        if (brief && "error" in brief)
+            return brief;
+        if (brief)
+            instruction = brief.instruction;
     }
     const baseResult = {
         instruction,
