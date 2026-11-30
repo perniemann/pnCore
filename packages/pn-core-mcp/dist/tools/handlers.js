@@ -4,7 +4,7 @@ import { dirname, join } from "path";
 import { noGoTicketRequired } from "../skeptic-gate-state.js";
 import { gateRecordProvenanceError, readGateVerdicts, readServedSteps, stepSequenceError, } from "../step-sequence.js";
 import { listSkills, getSkill, listAgents, listInternalAgents, getAgent, listCommands, getCommand, listRules, getRule, } from "../content.js";
-import { getWorkflowStep, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
+import { getWorkflowStep, modelHarness, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
 import { resolveRoleTier } from "../model-tiers.js";
 import { loadPaperclipConfig, resolvePaperclipIssueId, parsePaperclipResponse, } from "../paperclip.js";
 import { evaluateApprovalCheckpoint } from "../approval-checkpoint.js";
@@ -167,16 +167,17 @@ export async function handleListWorkflowTypes() {
     return textContent(JSON.stringify(table));
 }
 export async function handleSuggestModelTier(args) {
-    const { workflowType, step, role } = args;
+    const { workflowType, step, role, harness } = args;
+    const model = modelHarness({ harness });
     if (role !== undefined) {
-        const base = resolveRoleTier(role, loadFeatures().tierAliases);
-        return textContent(JSON.stringify({ role, ...base }));
+        const base = resolveRoleTier(role, loadFeatures().tierAliases, model.harness);
+        return textContent(JSON.stringify({ role, ...base, harnessSource: model.source }));
     }
     if (workflowType === undefined) {
         return mcpError("INVALID_STATE", "Provide workflowType and optional step, or role", {});
     }
     if (step !== undefined) {
-        const suggested = resolveStepTier(workflowType, step);
+        const suggested = resolveStepTier(workflowType, step, model);
         if (suggested === null) {
             return mcpError("NOT_FOUND", `No step ${step} for workflow ${workflowType}`, {
                 workflowType,
@@ -188,11 +189,17 @@ export async function handleSuggestModelTier(args) {
     const stepCount = workflowSteps[workflowType]?.length ?? 0;
     const table = [];
     for (let i = 0; i < stepCount; i++) {
-        const s = resolveStepTier(workflowType, i);
+        const s = resolveStepTier(workflowType, i, model);
         if (s)
             table.push({ step: i, ...s });
     }
-    return textContent(JSON.stringify({ workflowType, stepCount, steps: table }));
+    return textContent(JSON.stringify({
+        workflowType,
+        stepCount,
+        harness: model.harness,
+        harnessSource: model.source,
+        steps: table,
+    }));
 }
 export async function handleListSkills(args) {
     const { category, filter, limit } = args;
@@ -392,11 +399,11 @@ export async function handleWorkflowStep(args) {
     return textContent(JSON.stringify({ ...result, run_id: runId }));
 }
 export async function handleReportUsage(args) {
-    const { workflowType, step, inputTokens, outputTokens, costUsd, latencyMs, run_id, path: filePath, requestModel, responseModel, reasoningEffort, workerId, observedBy, } = args;
+    const { workflowType, step, inputTokens, outputTokens, costUsd, latencyMs, run_id, path: filePath, requestModel, responseModel, reasoningEffort, workerId, modelTier, observedBy, } = args;
     if (observedBy === "unavailable" && responseModel) {
         return mcpError("INVALID_STATE", "observedBy 'unavailable' means the harness exposes no model; omit responseModel or use agent_claim.", {});
     }
-    const hasModelFields = [requestModel, responseModel, reasoningEffort, workerId].some((v) => v !== undefined);
+    const hasModelFields = [requestModel, responseModel, reasoningEffort, workerId, modelTier].some((v) => v !== undefined);
     const entry = {
         ts: new Date().toISOString(),
         workflowType,
@@ -410,6 +417,7 @@ export async function handleReportUsage(args) {
         ...(responseModel ? { responseModel } : {}),
         ...(reasoningEffort ? { reasoningEffort } : {}),
         ...(workerId ? { workerId } : {}),
+        ...(modelTier ? { modelTier } : {}),
         ...(observedBy || hasModelFields ? { observedBy: observedBy ?? "agent_claim" } : {}),
     };
     if (filePath) {

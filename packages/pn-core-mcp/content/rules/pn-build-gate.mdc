@@ -54,7 +54,7 @@ When the user requests to **fix**, **tweak**, **change**, **update**, or **patch
 When a plan phase, specialist slice, or program chunk is **complete** (or you would say "Phase N done — say continue"):
 
 1. **Verify first:** Run applicable verification (`npm test`, `npm run build`, `lint` as scope requires). Read full output before claiming complete.
-2. **Spawn checker (automatic):** Use the Task tool to spawn **pn-reviewer** (`subagent_type: generalPurpose`, `readonly: true`) scoped to **this phase's diff only** (context tier 2 — not the whole repo unless that is the phase). Prompt: load `get_skill("pn-review-optimize-loop")`; for UI-heavy phases run `pn-evidence-qa` before reality-check. Save checker output to `docs/audits/checker-YYYY-MM-DD-<slice>.md` when the program produces audit artifacts.
+2. **Spawn checker (automatic):** Use the Task tool to spawn **pn-reviewer** (`subagent_type: generalPurpose`, `readonly: true`) scoped to **this phase's diff only** (context tier 2 — not the whole repo unless that is the phase). Prompt: load `get_skill("pn-review-optimize-loop")`; for UI-heavy phases run `pn-evidence-qa` before reality-check; re-derive the decisive numbers with your own scripts, not the builder's, audit the builder's scripts for checks that pass for the wrong reason, and run each check's control (a check whose control passes is WEAK, never PASS). Save checker output to `docs/audits/checker-YYYY-MM-DD-<slice>.md` when the program produces audit artifacts.
    - **Parallel review panel (high-risk slices):** When the phase touches **auth, RLS, payments, or secrets**, spawn **in the same turn** (parallel with the checker, not instead of it):
      - `bugbot`, `readonly: true` — bug-pattern review on the phase diff
      - `security-review`, `readonly: true` — security review on the phase diff
@@ -71,6 +71,8 @@ When this § Phase-complete gate applies:
 - **`get_command("pn-review")` or `/pn-review` in the builder session does not satisfy step 2.** Same agent, same turn, or same chat without a Task subagent = **RULE-MISS** candidate `CHECKER-SAME-SESSION`.
 - Only a **Task** subagent with `readonly: true` plus a recorded `checker.task_id` or `docs/audits/checker-*.md` artifact counts.
 - **`/pn-skeptic` in the builder session** does not replace the checker for code/UI review; it is a separate gate (plan or post-build output).
+
+**Owner decisions:** List the options with one recommendation and accept a short answer ("B", "ok"). Record each answer the same turn in the status doc with the user's words (`pn-documentation` § Owner decisions). When you read an answer as covering more than it says ("B also covers X"), state that reading and get it confirmed before acting on it.
 
 **Visual phases (UI in scope):** Before first UI code in a phase, run `pn-polish` or `pn-evidence-qa` — not only after user complaints. Record path or skip reason in slice verify `evidence_qa`.
 

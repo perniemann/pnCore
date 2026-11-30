@@ -21,7 +21,6 @@ For full document templates and format structures, see [reference.md](reference.
 - **Code blocks:** Use fenced blocks with language tag. Paths: use forward slashes.
 - **Diagrams:** If a visual is needed, load `get_skill("pn-diagram-design")`. Prefer Mermaid in docs (`accTitle` + `accDescr`). Use editorial HTML only when the deliverable must leave the repo as a screenshot or shareable file (`pn-html-preview`). Do not draw when a table or paragraph is enough. Emit the diagram **standard** D-table (`pn-core://reference/diagram-baseline.md`); `/pn-diagram` as the primary ask also requires skeptic (and `pn-render-verify` on HTML).
 - **Date format:** `YYYY-MM-DD` (ISO 8601).
-- **Date format:** `YYYY-MM-DD` (ISO 8601).
 - **Path patterns:** Use `docs/<type>/YYYY-MM-DD-<slug>.<ext>` for generated docs.
 - **Current date:** Use the current date for discovery, plans, and design docs. If the user or context provides today's date (e.g. in AGENTS.md or chat), use that. Do not use stale or assumed dates.
 
@@ -88,6 +87,23 @@ Keep scannable: short paragraphs, bullet lists, code blocks for commands. No hea
 ## CHANGELOG
 
 Format: `## [version] - YYYY-MM-DD` with sections Added / Changed / Fixed / Removed / Security. One entry per line; user-facing changes only. Full template in [reference.md](reference.md).
+
+## Evidence policy
+
+Evidence proves a claim; it does not need to be lossless in git, and it must not leak the answer it tests.
+
+- **Lossless captures stay out of git.** Keep PNG/EXR/WAV/raw captures under a gitignored path (e.g. `.pncore/evidence/`). Commit a compressed copy next to the report that cites it: JPEG at 50 % quality, or a downscaled PNG for line art. The report names both paths and the compression.
+- **No large binaries by accident.** Before each commit, run `git diff --cached --stat` and check sizes; anything over 1 MB that is not a compressed evidence copy needs a stated reason, Git LFS, or a `.gitignore` entry.
+- **Blind-test keys live outside the workspace.** Answer keys for blind comparisons (A/B audio, render matches, model grading) sit outside the repo and the agent's readable paths until the blind answers exist and are committed. Reveal the key after, in the same report, with the commit that holds the blind answers.
+
+## Owner decisions
+
+The status doc (`docs/STATUS.md`, or the program's status file) holds every decision asked of the owner.
+
+- **Ask:** list the options, mark one as recommended with one line of why, and accept a short answer ("B", "ok", "B but keep X").
+- **Record the same turn:** date, the question, the options, the owner's answer in their own words (quoted), and the interpretation you will act on.
+- **Read back interpretations:** when you read the answer as covering more than it says ("B also covers the help panel"), state that reading and get it confirmed before acting on it. Record the confirmation next to the answer.
+- A slice that ships because of a recorded decision cites it in its verify file (`owner_decision` in `pn-core://reference/slice-verify-template.md`).
 
 ## API docs
 

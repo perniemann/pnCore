@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { TSchema } from "typebox";
 import { PN_CORE_TOOLS, PN_CORE_TOOL_NAMES } from "./registry.js";
 import { typeboxSchemas } from "./schemas-typebox.js";
+import { SUBAGENT_ROLES } from "../model-tiers.js";
 
 function zodShapeKeys(shape: Record<string, unknown>): string[] {
   return Object.keys(shape).sort();
@@ -81,7 +82,9 @@ describe("PN_CORE tool registry", () => {
     ).properties?.role;
     const zodValues = zodEnumValues(zodRole);
     const typeboxValues = [...new Set(collectStringConsts(typeboxRole))].sort();
-    expect(zodValues).toEqual(["builder", "checker", "explorer", "judge", "orchestrator"]);
+    expect(zodValues).toEqual([...SUBAGENT_ROLES].sort());
+    expect(zodValues).toContain("core_builder");
+    expect(zodValues).toContain("delta_reviewer");
     expect(typeboxValues).toEqual(zodValues);
   });
 

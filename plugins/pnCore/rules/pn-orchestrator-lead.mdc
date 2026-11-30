@@ -26,10 +26,11 @@ Echo these on **every** `workflow_step` call in the same run (with `run_id`). Fu
 ## Delegation contract
 
 1. Read **`subagentTierHints`** and **`tasks[].suggestedSubagentTier`** on the response.
-2. For each parallel task, spawn **Task** (`generalPurpose`, `best-of-n-runner`, `explore`, `shell`) with `model` set to the **builder** or **explorer** exemplar from hints — not the lead model.
-3. Call **`suggest_model_tier`** with `role: "orchestrator"` at session start for the recommended long-horizon exemplar (default: Fable; alternates in `TIER_META`).
-4. Re-call **`workflow_step`** only after all delegated tasks report summaries in `taskResults`.
-5. After **two verification failures** on the same finding, record in loop STATE and follow `pn-core://reference/loop-catalog/escalation-queue.md`.
+2. For each parallel task, spawn **Task** (`generalPurpose`, `best-of-n-runner`, `explore`, `shell`) with `model` set to the hint's `model` for the task's role (`core_builder`, `builder`, `mechanical`, `first_reviewer`, `delta_reviewer`, `explorer`) and its `effort` where the harness takes one — not the lead model. Hints name the active harness's models (Claude Code: `opus` / `sonnet` + `low` / `medium` / `high`).
+3. When a worker finishes, it records its cost with `report_usage` (`workerId`, `modelTier`, `costUsd`); each `tasks[]` instruction carries the call.
+4. Call **`suggest_model_tier`** with `role: "orchestrator"` at session start for the recommended long-horizon exemplar (default: Fable; alternates in `TIER_META`).
+5. Re-call **`workflow_step`** only after all delegated tasks report summaries in `taskResults`.
+6. After **two verification failures** on the same finding, record in loop STATE and follow `pn-core://reference/loop-catalog/escalation-queue.md`.
 
 ## Without long_horizon access
 

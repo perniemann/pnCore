@@ -28,7 +28,19 @@ Before presenting any questionnaire section, call `workflow_state_load("discover
 | **full** | MCP-only client, no refs, or user says "full discovery"; Involved intent | All 6 sections: Technical, 1b Backend (when scope includes backend), Security, Design 3a–3g, Requirements, Scope. Always ask Security and Backend explicitly; never infer. |
 | **compact** | Docs exist (PRD, DESIGN, .ref/, etc.) and user wants faster flow | Same section boundaries as full, but **pre-fill draft answers from refs** (see Ref pre-read) so each turn is shorter. **Still complete sections 1, 1b (when applicable), 2, 3a–3g (when UI in scope), 4, and 5** with the same gates; do not skip Security or Backend. |
 
+| **brief** | The user supplied a complete product brief and asked not to restate it (`workflow_step` state `briefProvided: true` with `brief` or `briefPath`) | Write the spec from the brief. One confirm replaces the per-section gates. Never with Involved intent. See **Brief mode** below. |
+
 **MCP-only:** Prefer **full** when Security or Backend are in scope; compact may omit critical elicitation. When in doubt, use full.
+
+## Brief mode
+
+A complete brief is an answered questionnaire. Asking it again wastes the user's turn and reads as not having read it.
+
+1. Map the brief onto the spec sections (1, 1b, 2, 3a–3g, 4, 5). Do not echo the brief back in chat.
+2. Every value the brief does not state goes into the spec as `Assumption: <value>`. Security (§2) and backend (§1b) gaps are assumptions too, never silent defaults.
+3. One confirm (`ask_question` or `workflow_confirm`): list only the numbered assumptions with the value chosen. Accept a short answer ("ok", "2: Postgres", "all but 4"). Fold any other step-0 question (generative media, program slug and branch) into the same confirm.
+4. Record the answer in the spec with the user's words. When you read the answer as covering more than it says, state that reading and get it confirmed before acting on it.
+5. Save the spec and call `workflow_state_save` with `specComplete: true`.
 
 ## Questionnaire (ask explicitly; infer only when user has already answered in the prompt)
 
@@ -180,6 +192,7 @@ Use Cursor's built-in `ask_question` tool when available. If unavailable: call `
 - For design: require at least purpose and tone before frontend work. For design 3a: when scope includes frontend/UI or public-facing content, ask "Does this serve EU users?" and record in spec; if yes, note EAA 2026 / EN 301 549 compliance. For design 3b–3g: when scope includes frontend/UI, ask all subsections. When backend-only, skip 3b–3g. When 3g ambition is award-winning or distinctive: require 3e font pairing and font choice; do not proceed to plan without them.
 - When invoked by pn-project-builder or pn-build: present sections one by one and ask; do not substitute a single inferred spec.
 - **Skip path:** Only if user explicitly says "skip discovery" OR provides a discovery-style spec document (e.g. "here is my spec: [pasted content]"). Refs (pitch, landing, Figma, .ref/, etc.) inform questions—they do not count as "provides a complete spec." Do not skip when refs exist.
+- **Brief path:** A complete product brief with "do not restate it" runs **Brief mode**, not the skip path: the spec still gets written and the assumptions still get one confirm.
 - **When invoked by pn-new with Involved intent:** Never skip. Always use **full** mode; present the questionnaire and gate on user answers. Refs may pre-fill draft answers for user confirmation; do not infer and proceed without asking.
 - **Compact mode:** Only when refs exist and full is not required. Must still ask Security (2) and Backend (1b) when scope includes backend or sensitive data. Do not infer security or backend choices.
 

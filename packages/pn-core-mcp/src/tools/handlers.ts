@@ -21,11 +21,12 @@ import {
 } from "../content.js";
 import {
   getWorkflowStep,
+  modelHarness,
   PUBLIC_WORKFLOW_TYPES,
   resolveStepTier,
   workflowSteps,
 } from "../workflows.js";
-import { resolveRoleTier } from "../model-tiers.js";
+import { resolveRoleTier, type SuggestedModelTier } from "../model-tiers.js";
 import {
   loadPaperclipConfig,
   resolvePaperclipIssueId,
@@ -305,16 +306,17 @@ export async function handleListWorkflowTypes() {
 }
 
 export async function handleSuggestModelTier(args: ShapeArgs<typeof suggestModelTierSchema>) {
-  const { workflowType, step, role } = args;
+  const { workflowType, step, role, harness } = args;
+  const model = modelHarness({ harness });
   if (role !== undefined) {
-    const base = resolveRoleTier(role, loadFeatures().tierAliases);
-    return textContent(JSON.stringify({ role, ...base }));
+    const base = resolveRoleTier(role, loadFeatures().tierAliases, model.harness);
+    return textContent(JSON.stringify({ role, ...base, harnessSource: model.source }));
   }
   if (workflowType === undefined) {
     return mcpError("INVALID_STATE", "Provide workflowType and optional step, or role", {});
   }
   if (step !== undefined) {
-    const suggested = resolveStepTier(workflowType, step);
+    const suggested = resolveStepTier(workflowType, step, model);
     if (suggested === null) {
       return mcpError("NOT_FOUND", `No step ${step} for workflow ${workflowType}`, {
         workflowType,
@@ -324,12 +326,20 @@ export async function handleSuggestModelTier(args: ShapeArgs<typeof suggestModel
     return textContent(JSON.stringify({ workflowType, step, ...suggested }));
   }
   const stepCount = workflowSteps[workflowType]?.length ?? 0;
-  const table: Array<{ step: number; tier: string; exemplar: string; rationale: string }> = [];
+  const table: Array<{ step: number } & SuggestedModelTier> = [];
   for (let i = 0; i < stepCount; i++) {
-    const s = resolveStepTier(workflowType, i);
+    const s = resolveStepTier(workflowType, i, model);
     if (s) table.push({ step: i, ...s });
   }
-  return textContent(JSON.stringify({ workflowType, stepCount, steps: table }));
+  return textContent(
+    JSON.stringify({
+      workflowType,
+      stepCount,
+      harness: model.harness,
+      harnessSource: model.source,
+      steps: table,
+    })
+  );
 }
 
 export async function handleListSkills(args: ShapeArgs<typeof listSkillsSchema>) {
@@ -558,6 +568,7 @@ export async function handleReportUsage(args: ShapeArgs<typeof reportUsageSchema
     responseModel,
     reasoningEffort,
     workerId,
+    modelTier,
     observedBy,
   } = args;
   if (observedBy === "unavailable" && responseModel) {
@@ -567,7 +578,7 @@ export async function handleReportUsage(args: ShapeArgs<typeof reportUsageSchema
       {}
     );
   }
-  const hasModelFields = [requestModel, responseModel, reasoningEffort, workerId].some(
+  const hasModelFields = [requestModel, responseModel, reasoningEffort, workerId, modelTier].some(
     (v) => v !== undefined
   );
   const entry = {
@@ -583,6 +594,7 @@ export async function handleReportUsage(args: ShapeArgs<typeof reportUsageSchema
     ...(responseModel ? { responseModel } : {}),
     ...(reasoningEffort ? { reasoningEffort } : {}),
     ...(workerId ? { workerId } : {}),
+    ...(modelTier ? { modelTier } : {}),
     ...(observedBy || hasModelFields ? { observedBy: observedBy ?? "agent_claim" } : {}),
   };
   if (filePath) {

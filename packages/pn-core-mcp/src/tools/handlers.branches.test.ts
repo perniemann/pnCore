@@ -153,6 +153,35 @@ describe("catalog reads", () => {
     expect(body(await h.handleSuggestModelTier({ workflowType: "design", step: 0 })).step).toBe(0);
     const table = body(await h.handleSuggestModelTier({ workflowType: "design" }));
     expect((table.steps as unknown[]).length).toBe(table.stepCount);
+    expect(table.harness).toBe("cursor");
+    expect(table.harnessSource).toBe("default");
+  });
+
+  it("suggest_model_tier names the requested harness's model and effort (ADR-0030)", async () => {
+    const role = body(
+      await h.handleSuggestModelTier({ role: "core_builder", harness: "claude_code" })
+    );
+    expect(role).toMatchObject({
+      role: "core_builder",
+      tier: "premium",
+      harness: "claude_code",
+      model: "opus",
+      effort: "high",
+      harnessSource: "argument",
+    });
+    const step = body(
+      await h.handleSuggestModelTier({ workflowType: "full_dev", step: 2, harness: "claude_code" })
+    );
+    expect(step.model).toBe("opus");
+    const table = body(
+      await h.handleSuggestModelTier({ workflowType: "full_dev", harness: "codex" })
+    );
+    expect(table.harness).toBe("codex");
+    expect((table.steps as Array<{ harness: string }>).every((s) => s.harness === "codex")).toBe(
+      true
+    );
+    const delta = body(await h.handleSuggestModelTier({ role: "delta_reviewer" }));
+    expect(delta.tier).toBe("fast");
   });
 
   it("list_skills honours limit 0 and filters; list_agents serves internal and all", async () => {
@@ -315,10 +344,22 @@ describe("report_usage, handoff and gate logs", () => {
         responseModel: "b",
         reasoningEffort: "high",
         workerId: "w",
+        modelTier: "premium",
         path: "logs/usage.jsonl",
       })
     );
     expect((ok.entry as Record<string, unknown>).observedBy).toBe("agent_claim");
+    expect((ok.entry as Record<string, unknown>).modelTier).toBe("premium");
+    const tierOnly = body(
+      await h.handleReportUsage({
+        workflowType: "design",
+        step: 0,
+        inputTokens: 1,
+        outputTokens: 1,
+        modelTier: "fast",
+      })
+    );
+    expect((tierOnly.summary as Record<string, unknown>).observedBy).toBe("agent_claim");
     const summary = body(
       await h.handleReportUsage({
         workflowType: "design",

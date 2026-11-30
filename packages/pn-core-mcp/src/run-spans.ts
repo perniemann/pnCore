@@ -196,7 +196,68 @@ export type RunTimeline = {
     responseModel: string;
     observedBy: TimelineModel["observedBy"];
   }>;
+  /**
+   * Per-worker cost rollup (ADR-0030) from usage lines that carry a workerId. costUsd is null
+   * when no line for that worker reported a cost; it is never estimated.
+   */
+  workers: TimelineWorker[];
+  /** Sum of reported costUsd over all usage lines; null when none reported a cost. */
+  costUsd: number | null;
 };
+
+export type TimelineWorker = {
+  workerId: string;
+  lines: number;
+  inputTokens: number;
+  outputTokens: number;
+  costUsd: number | null;
+  modelTiers: string[];
+  models: string[];
+};
+
+/** Group usage lines by workerId. Pure; order follows first appearance. */
+export function rollupWorkers(usage: TrailRecord[]): {
+  workers: TimelineWorker[];
+  costUsd: number | null;
+} {
+  const byId = new Map<string, TimelineWorker>();
+  let total: number | null = null;
+  const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+  const addUnique = (list: string[], v: string | null) => {
+    if (v && !list.includes(v)) list.push(v);
+  };
+  for (const u of usage) {
+    const cost = typeof u.costUsd === "number" && Number.isFinite(u.costUsd) ? u.costUsd : null;
+    if (cost !== null) total = (total ?? 0) + cost;
+    const id = str(u.workerId);
+    if (!id) continue;
+    let w = byId.get(id);
+    if (!w) {
+      w = {
+        workerId: id,
+        lines: 0,
+        inputTokens: 0,
+        outputTokens: 0,
+        costUsd: null,
+        modelTiers: [],
+        models: [],
+      };
+      byId.set(id, w);
+    }
+    w.lines += 1;
+    w.inputTokens += num(u.inputTokens);
+    w.outputTokens += num(u.outputTokens);
+    if (cost !== null) w.costUsd = roundUsd((w.costUsd ?? 0) + cost);
+    addUnique(w.modelTiers, str(u.modelTier));
+    addUnique(w.models, str(u.responseModel) ?? str(u.requestModel));
+  }
+  return { workers: [...byId.values()], costUsd: total === null ? null : roundUsd(total) };
+}
+
+/** Round to 1/10000 USD; float sums of per-call prices otherwise print 0.30000000000000004. */
+function roundUsd(v: number): number {
+  return Math.round(v * 10_000) / 10_000;
+}
 
 export type TimelineTrails = {
   steps: RunLogEntry[];
@@ -378,5 +439,6 @@ export function buildRunTimeline(runId: string, trails: TimelineTrails): RunTime
     slowest,
     accepted,
     modelMismatches,
+    ...rollupWorkers(trails.usage ?? []),
   };
 }

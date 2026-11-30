@@ -161,3 +161,44 @@ describe("applyOrchestrationLead", () => {
     expect(out.tasks![0].suggestedSubagentTier?.tier).toBe("standard");
   });
 });
+
+describe("harness hints and per-worker cost line (ADR-0030)", () => {
+  it("every delegated task asks for report_usage with its own workerId", async () => {
+    const { applyOrchestrationLead, workerCostLine } = await import("./orchestration-lead.js");
+    const out = applyOrchestrationLead(
+      {
+        instruction: "run",
+        parallel: true,
+        tasks: [{ id: "t1", instruction: "do 1" }, { instruction: "anonymous" }],
+      },
+      {},
+      { harness: "claude_code" }
+    );
+    expect(out.tasks![0].instruction).toContain(workerCostLine("t1"));
+    expect(out.tasks![1].instruction).toContain('workerId: "worker"');
+    expect(out.subagentTierHints.builder!.model).toBe("sonnet");
+  });
+
+  it("lead mode names the harness's builder model in the delegate line", async () => {
+    const { applyOrchestrationLead } = await import("./orchestration-lead.js");
+    const out = applyOrchestrationLead(
+      { instruction: "run", parallel: true, tasks: [{ id: "t", instruction: "x" }] },
+      { leadModelTier: "long_horizon" },
+      { harness: "claude_code" }
+    );
+    expect(out.orchestrationMode).toBe("lead");
+    expect(out.instruction).toContain(
+      "builder → standard (e.g. sonnet, effort medium on Claude Code)"
+    );
+    expect(out.tasks![0].instruction).toContain(
+      "Delegate implementation (standard, e.g. sonnet, effort medium on Claude Code)"
+    );
+  });
+
+  it("results without tasks are left without a cost line", async () => {
+    const { applyOrchestrationLead } = await import("./orchestration-lead.js");
+    const out = applyOrchestrationLead({ instruction: "solo" }, {}, {});
+    expect(out.tasks).toBeUndefined();
+    expect(out.instruction).toBe("solo");
+  });
+});

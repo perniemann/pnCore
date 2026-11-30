@@ -14,10 +14,41 @@
         "required": ["id", "status", "evidence"],
         "additionalProperties": false,
         "properties": {
-          "id": { "type": "string" },
-          "status": { "type": "string", "enum": ["pass", "fail", "partial", "skip"] },
-          "evidence": { "type": "string" }
-        }
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": ["pass", "pass_under_decision", "fail", "partial", "weak", "skip"],
+            "description": "pass needs a check whose control failed; weak is a check whose control passed or never ran (never reported as pass); pass_under_decision needs decision_ref."
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "decision_ref": {
+            "type": "string",
+            "description": "Status doc path and date of the owner decision a pass_under_decision rests on."
+          },
+          "control": {
+            "type": "string",
+            "description": "The deliberately broken input or mutation that the check must reject, and its result."
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "pass_under_decision"
+                }
+              },
+              "required": ["status"]
+            },
+            "then": {
+              "required": ["decision_ref"]
+            }
+          }
+        ]
       }
     },
     "test_results": {
@@ -25,8 +56,13 @@
       "required": ["status", "notes"],
       "additionalProperties": false,
       "properties": {
-        "status": { "type": "string", "enum": ["pass", "fail", "partial", "unknown"] },
-        "notes": { "type": "string" }
+        "status": {
+          "type": "string",
+          "enum": ["pass", "fail", "partial", "unknown"]
+        },
+        "notes": {
+          "type": "string"
+        }
       }
     },
     "ci_impact": {
@@ -34,8 +70,13 @@
       "required": ["risk", "notes"],
       "additionalProperties": false,
       "properties": {
-        "risk": { "type": "string", "enum": ["none", "low", "medium", "high"] },
-        "notes": { "type": "string" }
+        "risk": {
+          "type": "string",
+          "enum": ["none", "low", "medium", "high"]
+        },
+        "notes": {
+          "type": "string"
+        }
       }
     },
     "final_recommendation": {
@@ -45,9 +86,21 @@
   },
   "$examples": [
     {
-      "acceptance_results": [{ "id": "AC-001", "status": "pass", "evidence": "Verified in browser" }],
-      "test_results": { "status": "pass", "notes": "All unit tests pass" },
-      "ci_impact": { "risk": "low", "notes": "No CI changes" },
+      "acceptance_results": [
+        {
+          "id": "AC-001",
+          "status": "pass",
+          "evidence": "Verified in browser"
+        }
+      ],
+      "test_results": {
+        "status": "pass",
+        "notes": "All unit tests pass"
+      },
+      "ci_impact": {
+        "risk": "low",
+        "notes": "No CI changes"
+      },
       "final_recommendation": "ship"
     }
   ]

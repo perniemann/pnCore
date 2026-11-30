@@ -4,6 +4,32 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-11-30
+
+Ten lessons from a long autonomous multi-agent build (ADR-0030). No new tools, skills, commands or workflow types.
+
+### Added
+
+- **Brief-provided discovery.** `briefProvided: true` with `brief` or `briefPath` on step 0 of `project_kickoff`, `full_dev` and `feature_program` writes the spec from the brief, marks every unstated value `Assumption:` and replaces the per-section gates with one confirm. `intent: "involved"` refuses it. `pn-discovery-questionnaire` gains Brief mode.
+- **Probe phase.** `probe: true` on the build-entry step (full_dev 3, engine_feature 2, feature_program 3) serves `workflowPhase: "probe"`: a feasibility probe of the riskiest tool route or performance ceiling, 15 minutes at most, with a stop rule written first. `probeResult.verdict: "stop"` returns to the plan step; a `go` over 15 minutes is refused. Step indices do not change.
+- **Cost-aware roles** for `suggest_model_tier`: `core_builder`, `skeptic` and `first_reviewer` (premium), `mechanical` and `delta_reviewer` (fast); `builder` (standard) now means a builder on a proven foundation.
+- **Per-worker cost.** Every `tasks[]` instruction asks the worker to call `report_usage` with `workerId`, `modelTier` and `costUsd` when it finishes. `report_usage` accepts `modelTier`; `workflow_run_query` timelines add `workers[]` and `costUsd` (null when nothing reported a cost).
+- **Verify rows for non-code slices.** Slice verify files take `check` rows (value, limit, unit, control, control_result), controls on `cmd` rows (`control`, `control_exit`), a pointer form (`report:` to a report whose table has a Control column) and `owner_decision` (`at`, `quote`, `status_doc`). `validate-slice-verify` prints WEAK rows, gaps and owner decisions; `--require-controls` fails WEAK rows.
+- **Evidence policy and owner decisions** in `pn-documentation`; owner-decision asking in `pn-build-gate`.
+
+### Changed
+
+- **Model hints name the active harness's models.** `workflow_step` and `suggest_model_tier` resolve the harness (`PNCORE_HARNESS` > process env > workspace; Cursor when none) and return `harness`, `model`, `effort` and `harnessSource`. Claude Code gets `opus` / `sonnet` with `low` / `medium` / `high`; Cursor keeps its picker ids. `suggest_model_tier({ harness })` asks for another harness.
+- **Controls that must fail.** `pn-skeptic-challenge`, `pn-skeptic`, `pn-reviewer`, the `pn-build-gate` checker prompt and the slice-verify template require a control for every acceptance check; a check whose control did not fail is WEAK, never PASS.
+- **Reviewers use their own code.** The reviewer re-derives the decisive numbers with its own scripts and audits the builder's scripts for checks that pass for the wrong reason.
+- **Delivery verdicts.** The verifier contract adds `pass_under_decision` (with `decision_ref`) and `weak`; `/pn-deliver` lists slices without an independent review as gaps even when their verify file passes.
+- `subagent-routing` replaces the June Cursor picker table with a per-harness table and a cost-aware routing table.
+
+### Fixed
+
+- `isSubagentRole` no longer accepts prototype keys such as `toString`.
+- `pn-documentation` listed the date format twice.
+
 ## [0.26.3] - 2026-11-22
 
 Each trail has one writer (ADR-0029).

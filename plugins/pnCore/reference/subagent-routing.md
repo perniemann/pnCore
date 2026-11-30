@@ -1,6 +1,6 @@
 # Subagent routing
 
-When to use Cursor's Task tool (`subagent_type`, optional `model`, `readonly`) with pnCore workflows. Pair with per-step **`suggestedModelTier`** from `workflow_step` — tier hints apply to the **lead session**; subagents should use the table below unless the step explicitly says otherwise.
+When to use the harness's subagent tool (Cursor and Claude Code Task: `subagent_type`, optional `model`, `readonly`) with pnCore workflows. Pair with per-step **`suggestedModelTier`** from `workflow_step` — tier hints apply to the **lead session**; subagents should use the table below unless the step explicitly says otherwise.
 
 When `workflow_step` returns **`orchestrationMode`** (`lead` | `light_delegate` | `implementer`), follow rule **`pn-orchestrator-lead`**: pass **`leadModelTier`** / **`sessionModel`** in state; delegate parallel `tasks[]` using **`subagentTierHints`**, not the lead model.
 
@@ -15,15 +15,15 @@ When `workflow_step` returns **`orchestrationMode`** (`lead` | `light_delegate` 
 | **Best-of-N** (`best-of-n-runner`) | Same spec, isolated worktrees, objective verify gates | Security/auth paths, single-file edits, shared mutable state |
 | **Explore** | Repo search, orient, blast-radius | Implementation or review |
 
-See also: `pn-core://reference/parallel-rules.md`; model tier names and exemplars in `packages/pn-core-mcp/src/model-tiers.ts` (surfaced via MCP `suggest_model_tier` and `workflow_step` → `suggestedModelTier`).
+See also: `pn-core://reference/parallel-rules.md`; model tier names and per-harness models in `packages/pn-core-mcp/src/model-tiers.ts` (surfaced via MCP `suggest_model_tier` and `workflow_step` → `suggestedModelTier`).
 
 ## Routing table
 
 | Task class | `subagent_type` | Suggested model tier | Notes |
 |------------|-----------------|----------------------|-------|
 | Repo search / orient | `explore` (quick or medium) | **fast** | Read-only; no writes |
-| Scoped implementation slice | `generalPurpose` | **standard** | One specialist scope from `workflow_step` tasks |
-| Phase checker (maker ≠ checker) | `generalPurpose`, `readonly: true` | **standard** | Load `pn-review-optimize-loop`; required by `pn-build-gate` |
+| Scoped implementation slice | `generalPurpose` | **standard** (**premium** for a core build) | One specialist scope from `workflow_step` tasks; see Cost-aware routing |
+| Phase checker (maker ≠ checker) | `generalPurpose`, `readonly: true` | **standard** (**premium** for the first review of a risky slice, **fast** for a delta re-review) | Load `pn-review-optimize-loop`; required by `pn-build-gate`; re-derive decisive numbers with its own scripts |
 | Bug-pattern review on diff | `bugbot`, `readonly: true` | **standard** | High-risk slices only; parallel with checker |
 | Security review on diff | `security-review`, `readonly: true` | **premium** | Auth, RLS, payments; parallel with checker — **augments**, never replaces |
 | CI failure triage | `ci-investigator` | **fast** / **standard** | One failing check; readonly |
@@ -37,7 +37,7 @@ See also: `pn-core://reference/parallel-rules.md`; model tier names and exemplar
 For scheduled loops ([`loop-catalog/escalation-queue.md`](loop-catalog/escalation-queue.md)):
 
 1. **Default tick:** fast tier (`explore` / `shell`, readonly when possible).
-2. **After 2 verification failures** on the same finding (recorded in `.pncore/loops/<id>/STATE.md`): bump lead to **long_horizon** (e.g. claude-fable-5) for replanning only; delegate edits to **standard** `generalPurpose` subagents.
+2. **After 2 verification failures** on the same finding (recorded in `.pncore/loops/<id>/STATE.md`): bump lead to **long_horizon** (e.g. claude-fable-5-1) for replanning only; delegate edits to **standard** `generalPurpose` subagents.
 3. **Log every escalation** in STATE `Escalations` table; downgrade when verify passes or turn cap hit.
 
 Never start a routine maintainer loop on long_horizon — Fable is for orchestration and escalation, not every tick.
@@ -66,19 +66,37 @@ Task({
 
 **When not to delegate:** single-file edits, sequential shared-state work, or tasks the lead can finish in one pass — see `pn-core://reference/prompt-provider-knobs.md` (Subagents).
 
-## Model tier ↔ Cursor picker (June 2026)
+## Model tier ↔ harness models
 
-| pnCore tier | Exemplar | Alternates |
-|-------------|----------|------------|
-| **fast** | composer-2.5-fast | gemini-3-flash |
-| **standard** | claude-4.6-sonnet-medium-thinking | gpt-5.3-codex, gpt-5.5-medium |
-| **premium** | claude-opus-4-8-thinking-high | — |
-| **premium_thinking** | claude-opus-4-8-thinking-high + MAX | Downgrade via `PNCORE_FEATURES.tierAliases` |
-| **long_horizon** | claude-fable-5 | Loop orchestration, escalation; alias to `premium` if Fable unavailable |
+`workflow_step` and `suggest_model_tier` name the model of the **active harness** (`harness_detect` precedence: `PNCORE_HARNESS` > process env > workspace folders; Cursor when nothing is detected). Every hint carries `harness`, `model`, `effort` and `harnessSource`; `suggest_model_tier({ harness })` asks for another harness. Source of truth: `HARNESS_MODEL_CATALOG` in `packages/pn-core-mcp/src/model-tiers.ts`.
 
-MCP `suggest_model_tier` with `role: "orchestrator"` returns **long_horizon**. See `pn-core://reference/loop-orchestration-guide.md`.
+| pnCore tier | Cursor | Claude Code (`model` + effort) | Codex (exemplar) | Pi (exemplar) |
+|-------------|--------|--------------------------------|------------------|---------------|
+| **fast** | composer-2.5-fast | sonnet + low (alt. haiku) | gpt-5.5 + low | sonnet + low |
+| **standard** | claude-4.6-sonnet-medium-thinking | sonnet + medium | gpt-5.3-codex + medium | sonnet + medium |
+| **premium** | claude-opus-4-8-thinking-high | opus + high | gpt-5.5 + high | opus + high |
+| **premium_thinking** | claude-opus-4-8-thinking-high + MAX | opus + high (no MAX mode) | gpt-5.5 + xhigh | opus + xhigh |
+| **long_horizon** | claude-fable-5-1 | claude-fable-5-1 + high (alt. opus) | gpt-5.5 + xhigh | claude-fable-5-1 + high |
 
-Bump exemplars in `packages/pn-core-mcp/src/model-tiers.ts` when the Cursor picker rotates.
+On Claude Code pass `model` to the Task tool and the effort to the session; Cursor ids carry the effort in the name. MCP `suggest_model_tier` with `role: "orchestrator"` returns **long_horizon**. See `pn-core://reference/loop-orchestration-guide.md`.
+
+## Cost-aware routing
+
+The heaviest tier is a default only where a wrong answer costs a rebuild:
+
+| Work | `suggest_model_tier` role | Tier |
+|------|---------------------------|------|
+| Core build: the foundation other slices stand on, or a slice with no proven pattern | `core_builder` | premium |
+| Skeptic gate (plan or output) | `skeptic` | premium |
+| First independent review of a risky slice | `first_reviewer` | premium |
+| Builder on a proven foundation | `builder` | standard |
+| Checker on a routine slice | `checker` | standard |
+| Imports, tooltips, docs, small repairs | `mechanical` | fast |
+| Delta re-review (only the fix diff after a first review passed) | `delta_reviewer` | fast |
+
+Escalate a fast or standard worker one tier after two failed verifies on the same finding; never start there.
+
+**Record per-worker cost.** When a worker finishes, it calls `report_usage({ run_id, workflowType, step, workerId, modelTier, requestModel, reasoningEffort, inputTokens, outputTokens, costUsd, path: ".pncore/usage.jsonl" })`. Every `tasks[]` entry from `workflow_step` carries this line. `workflow_run_query({ timeline: true })` rolls it up in `workers[]` and `costUsd`; a cost the harness did not report stays null, never estimated. Budget limits: `pn-budget-cost-monitor`.
 
 ## Overrides
 

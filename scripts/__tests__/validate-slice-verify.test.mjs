@@ -13,6 +13,9 @@ import { spawnSync } from "node:child_process";
 import {
   parseSliceVerifyYaml,
   validateSliceVerifyContent,
+  validateSliceVerifyFrontMatter,
+  assessSliceVerifyFrontMatter,
+  satisfiesLimit,
   extractPlanSliceIds,
   validateSliceVerifyProject,
 } from "../slice-verify-lib.mjs";
@@ -165,3 +168,140 @@ function extractYaml(content) {
   assert.ok(m, "fixture must have front matter");
   return m[1];
 }
+
+test("check rows with numbers, limits and failing controls pass (non-code slice)", () => {
+  const errors = validateSliceVerifyContent(
+    loadFixture("compliant-measurement.md"),
+    "compliant-measurement.md"
+  );
+  assert.deepEqual(errors, []);
+  const fm = parseSliceVerifyYaml(extractYaml(loadFixture("compliant-measurement.md")));
+  assert.equal(fm.verify.length, 3);
+  assert.equal(fm.verify[0].kind, "check");
+  assert.equal(fm.verify[0].value, 14.2);
+  assert.equal(fm.verify[0].limit, "<= 16.7");
+  assert.equal(fm.verify[2].kind, "cmd");
+  assert.equal(fm.verify[2].control_exit, 1);
+  const a = assessSliceVerifyFrontMatter(fm, "m");
+  assert.deepEqual(a.weak, []);
+  assert.deepEqual(a.gaps, []);
+});
+
+test("a control that passed is WEAK; a value over its limit, a bad limit and a missing control fail", () => {
+  const errors = validateSliceVerifyContent(loadFixture("bad-weak-control.md"), "bad.md");
+  const has = (s) =>
+    assert.ok(
+      errors.some((e) => e.includes(s)),
+      `missing error: ${s}\n${errors.join("\n")}`
+    );
+  has("verify[0] WEAK: control '4000 instances' passed");
+  has("verify[1] check 'draw calls' FAIL: 900 not <= 800");
+  has("verify[2] limit 'about 12' must be");
+  has("verify[3] check 'atlas size' names no control");
+  has("verify[4] WEAK: control 'mutate src/score.ts' exited 0");
+  assert.ok(!errors.some((e) => /PASS/.test(e)));
+});
+
+test("check rows need a numeric value and a control_result of failed", () => {
+  const yaml = `program: p
+slice: S1
+checker:
+  kind: task
+  task_id: t
+verify:
+  - check: size
+    limit: <= 1
+    control: big
+    control_result: maybe
+  - cmd: npm test
+    exit: 0
+    control: broken fixture
+user_continue:
+  at: now`;
+  const errors = validateSliceVerifyFrontMatter(parseSliceVerifyYaml(yaml), "x");
+  assert.ok(errors.some((e) => e.includes("missing numeric value")));
+  assert.ok(errors.some((e) => e.includes("control_result must be 'failed'")));
+  assert.ok(errors.some((e) => e.includes("missing numeric control_exit")));
+});
+
+test("satisfiesLimit covers every comparator and rejects prose", () => {
+  assert.equal(satisfiesLimit(1, "<= 1"), true);
+  assert.equal(satisfiesLimit(2, ">= 3"), false);
+  assert.equal(satisfiesLimit(1, "< 1"), false);
+  assert.equal(satisfiesLimit(2, "> 1.5"), true);
+  assert.equal(satisfiesLimit(-1, "== -1"), true);
+  assert.equal(satisfiesLimit(1, "roughly 1"), null);
+});
+
+test("pointer form: report replaces verify, decision recorded, skipped review is a gap", () => {
+  const content = loadFixture("pointer-decision.md");
+  assert.deepEqual(validateSliceVerifyContent(content, "p.md"), []);
+  const fm = parseSliceVerifyYaml(extractYaml(content));
+  assert.equal(fm.report, "docs/reports/s3-tooltips.md");
+  assert.equal(fm.owner_decision.quote, "B, and B also covers the help panel");
+  const a = assessSliceVerifyFrontMatter(fm, "p.md");
+  assert.ok(a.gaps[0].includes("no independent review"));
+  assert.ok(a.decisions[0].includes("pass under owner decision"));
+  assert.ok(a.decisions[0].includes("docs/STATUS.md"));
+});
+
+test("owner_decision without a quote fails; verify or report is required", () => {
+  const yaml = `program: p
+slice: S1
+checker:
+  kind: task
+  task_id: t
+owner_decision:
+  at: now
+user_continue:
+  at: now`;
+  const errors = validateSliceVerifyFrontMatter(parseSliceVerifyYaml(yaml), "x");
+  assert.ok(errors.some((e) => e.includes("owner_decision requires 'at' and 'quote'")));
+  assert.ok(errors.some((e) => e.includes("or set 'report' for the pointer form")));
+});
+
+test("project mode checks the pointer report, reports WEAK rows, and --require-controls fails them", () => {
+  const root = mkdtempSync(join(tmpdir(), "slice-verify-controls-"));
+  try {
+    mkdirSync(join(root, "docs", "audits"), { recursive: true });
+    mkdirSync(join(root, "docs", "reports"), { recursive: true });
+    writeFileSync(
+      join(root, "docs", "audits", "docs-pass-s3-verify-2026-11-30.md"),
+      loadFixture("pointer-decision.md")
+    );
+    writeFileSync(
+      join(root, "docs", "audits", "app-s1-verify-2026-11-30.md"),
+      loadFixture("compliant-task.md")
+    );
+    let r = validateSliceVerifyProject(root);
+    assert.ok(r.errors.some((e) => e.includes("report 'docs/reports/s3-tooltips.md' not found")));
+    writeFileSync(
+      join(root, "docs", "reports", "s3-tooltips.md"),
+      "| Check | Value |\n|---|---|\n"
+    );
+    r = validateSliceVerifyProject(root);
+    assert.ok(r.errors.some((e) => e.includes("has no table with a Control column")));
+    writeFileSync(
+      join(root, "docs", "reports", "s3-tooltips.md"),
+      "| Check | Value | Limit | Control | Result |\n|---|---|---|---|---|\n| copy length | 80 | <= 90 | 200-char string | failed |\n"
+    );
+    r = validateSliceVerifyProject(root);
+    assert.deepEqual(r.errors, []);
+    assert.ok(r.weak.length > 0, "compliant-task has cmd rows without controls");
+    assert.equal(r.gaps.length, 1);
+    assert.equal(r.decisions.length, 1);
+    const strict = validateSliceVerifyProject(root, { requireControls: true });
+    assert.ok(strict.errors.some((e) => e.includes("WEAK")));
+    const cliOk = spawnSync(process.execPath, [cli, root], { encoding: "utf8" });
+    assert.equal(cliOk.status, 0);
+    assert.match(cliOk.stdout, /WEAK row\(s\): not PASS/);
+    assert.match(cliOk.stdout, /gap: /);
+    assert.match(cliOk.stdout, /decision: /);
+    const cliStrict = spawnSync(process.execPath, [cli, root, "--require-controls"], {
+      encoding: "utf8",
+    });
+    assert.equal(cliStrict.status, 1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

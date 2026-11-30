@@ -402,3 +402,72 @@ describe("buildRunTimeline", () => {
     ]);
   });
 });
+
+describe("per-worker cost rollup (ADR-0030)", () => {
+  it("groups usage by workerId, sums reported cost, never estimates a missing one", async () => {
+    const { rollupWorkers } = await import("./run-spans.js");
+    const r = rollupWorkers([
+      {
+        ts: "t",
+        workerId: "a",
+        inputTokens: 100,
+        outputTokens: 10,
+        costUsd: 0.1,
+        modelTier: "premium",
+        requestModel: "opus",
+      },
+      {
+        ts: "t",
+        workerId: "a",
+        inputTokens: 50,
+        outputTokens: 5,
+        costUsd: 0.2,
+        modelTier: "premium",
+        responseModel: "opus",
+      },
+      {
+        ts: "t",
+        workerId: "b",
+        inputTokens: 7,
+        outputTokens: 1,
+        modelTier: "fast",
+        requestModel: "sonnet",
+      },
+      { ts: "t", inputTokens: 1, outputTokens: 1, costUsd: 0.05 },
+      { ts: "t", workerId: "  ", inputTokens: "x", costUsd: Number.NaN },
+    ]);
+    expect(r.workers).toEqual([
+      {
+        workerId: "a",
+        lines: 2,
+        inputTokens: 150,
+        outputTokens: 15,
+        costUsd: 0.3,
+        modelTiers: ["premium"],
+        models: ["opus"],
+      },
+      {
+        workerId: "b",
+        lines: 1,
+        inputTokens: 7,
+        outputTokens: 1,
+        costUsd: null,
+        modelTiers: ["fast"],
+        models: ["sonnet"],
+      },
+    ]);
+    expect(r.costUsd).toBe(0.35);
+  });
+
+  it("reports null cost when no line carries one, and the timeline carries the rollup", async () => {
+    const { rollupWorkers, buildRunTimeline } = await import("./run-spans.js");
+    expect(rollupWorkers([])).toEqual({ workers: [], costUsd: null });
+    const t = buildRunTimeline("r", {
+      steps: [],
+      usage: [{ ts: "t", workerId: "w", inputTokens: 1, outputTokens: 1, costUsd: 0.01 }],
+    });
+    expect(t.workers.map((w) => w.workerId)).toEqual(["w"]);
+    expect(t.costUsd).toBe(0.01);
+    expect(buildRunTimeline("r", { steps: [] }).costUsd).toBeNull();
+  });
+});

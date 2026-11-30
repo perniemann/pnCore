@@ -32,6 +32,10 @@ Before questioning the plan or output, research the current state of industry st
 
 2a. **Inversion (pre-mortem):** Ask "What must be true for this plan to fail?" List the top 2–3 failure modes (wrong assumption, missing dependency, hidden coupling, scope underestimate). For each, state the cheapest disconfirming check. If a failure mode has no cheap check, that is itself a finding to surface.
 
+2b. **Controls that must fail:** Every acceptance check in the plan names a control: a deliberately broken input or a mutation that the check must reject (an oversized asset, a corrupted file, 10× the instance count, a mutated function, a wrong answer key). A check without a control is **WEAK**. A check whose control passed is **WEAK**, never PASS: it would also pass for the wrong reason. Plan-phase: list each acceptance check with its control, and **Revise plan** for any check that has none. Post-build: run the control or cite the run that did; report the control's result next to the check.
+
+2c. **Probe the riskiest route:** When the plan rests on an unproven tool route (an importer, an MCP tool, an engine API, a file format) or a performance ceiling, recommend `probe: true` (10–15 minute feasibility probe with a stop rule before the build; `workflow_step` serves it as the `probe` phase). A blocker found at minute 10 costs less than one found after the build.
+
 3. **Simplicity check:** Ask "Is this the simplest way that meets the spec?" Flag over-engineering, unnecessary phases, or missing shortcuts (e.g. existing package, prior-art reuse). When questioning whether a simpler solution exists, use Octocode (or search) to verify no existing package or pattern was missed.
 
 4. **Delivery tier mismatch:** When the plan header declares `Delivery tier: full` but tasks appear MVP-scoped (e.g. no full asset set steps, no test steps for critical paths, no docs-sync step), flag: "Plan declares full tier but tasks appear MVP-only. Proceed or revise?" Output **Revise plan** with concrete additions (asset tasks, test tasks, docs-sync) unless the user explicitly confirms proceed.
@@ -60,6 +64,7 @@ When invoked **after implementation** (e.g. pn-design, optional reviewer pass):
    - **Assets (always when UI/assets exist):** Check logo — is it "single letter on colored shape"? Check hero — is it a generic wireframe placeholder? Reference `plugins/pnCore/assets/pn-logo.svg` for logo quality benchmark. **Severity by ambition:** award-winning/distinctive → **fail** and require iterate; polished → **warn** ("Logo/hero could be stronger; recommend iterate for pn-logo parity"); functional → **note** ("Consider upgrading logo/hero for brand strength").
    - Could a simpler implementation achieve the same?
    - **Visual artifact only:** For each spec item, was it verifiably present in the artifact? (Not "was it configured to be present?")
+   - **Controls:** For each acceptance check, did its control run and fail? A check whose control was not run or passed is **WEAK**: report it as WEAK, never as PASS, and add a `must_fix` entry.
 
 3. **Structured verdict for visual artifacts:** When the deliverable is a visual artifact, emit the verdict in `skeptic.contract.json` shape. For each failing spec item, produce a `must_fix` entry:
    - `id`: sequential identifier (e.g. `"S-001"`)

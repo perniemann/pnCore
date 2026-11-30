@@ -69,11 +69,17 @@ export const typeboxSchemas: Record<string, TSchema> = {
       Type.Union([
         Type.Literal("explorer"),
         Type.Literal("builder"),
+        Type.Literal("core_builder"),
+        Type.Literal("mechanical"),
         Type.Literal("judge"),
         Type.Literal("checker"),
+        Type.Literal("skeptic"),
+        Type.Literal("first_reviewer"),
+        Type.Literal("delta_reviewer"),
         Type.Literal("orchestrator"),
       ])
     ),
+    harness: Type.Optional(harnessIdSchema),
   }),
   list_skills: Type.Object({
     category: Type.Optional(Type.String()),
@@ -121,6 +127,15 @@ export const typeboxSchemas: Record<string, TSchema> = {
     responseModel: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     reasoningEffort: Type.Optional(Type.String({ minLength: 1, maxLength: 40 })),
     workerId: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
+    modelTier: Type.Optional(
+      Type.Union([
+        Type.Literal("fast"),
+        Type.Literal("standard"),
+        Type.Literal("premium"),
+        Type.Literal("premium_thinking"),
+        Type.Literal("long_horizon"),
+      ])
+    ),
     observedBy: Type.Optional(
       Type.Union([Type.Literal("agent_claim"), Type.Literal("unavailable")])
     ),
