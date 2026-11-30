@@ -1,12 +1,12 @@
 # pnCore (plugin)
 
-Cursor adapter for **pnCore 0.27.0**: slash palette, file-glob rules, agent selector, stop hook. One MCP engine, four harnesses (Cursor, Claude Code, Codex, Pi). User-facing orientation: [why it exists](https://github.com/perniemann/pnCore#why-this-exists), [install](https://github.com/perniemann/pnCore#install), [workflows](https://github.com/perniemann/pnCore#workflows). Full catalog: [docs/plugin-reference.md](https://github.com/perniemann/pnCore/blob/main/docs/plugin-reference.md).
+Cursor adapter for **pnCore 0.27.1**: slash palette, file-glob rules, agent selector, stop hook. One MCP engine, four harnesses (Cursor, Claude Code, Codex, Pi). User-facing orientation: [why it exists](https://github.com/perniemann/pnCore#why-this-exists), [install](https://github.com/perniemann/pnCore#install), [workflows](https://github.com/perniemann/pnCore#workflows). Full catalog: [docs/plugin-reference.md](https://github.com/perniemann/pnCore/blob/main/docs/plugin-reference.md).
 
 ## Install
 
-**Add the Cursor plugin to a project:** From that project's directory, run:
+**Add the Cursor plugin to a project:** From that project's directory, run (or paste the agent prompt from the [root README](../../README.md#install)):
 ```bash
-npx github:perniemann/pnCore plugin-install
+npx -y --package=github:perniemann/pnCore -- pn-core-install
 ```
 Or clone this repo and run:
 ```bash

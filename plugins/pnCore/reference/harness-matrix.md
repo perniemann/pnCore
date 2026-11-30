@@ -65,9 +65,9 @@ Every harness has the same engine (`workflow_step`, gates, `project_context`, sk
 
 ```bash
 # from the target project
-npx github:perniemann/pnCore plugin-install --harness auto            # detect
-npx github:perniemann/pnCore plugin-install --harness claude_code     # one harness
-npx github:perniemann/pnCore plugin-install --harness codex,pi --with-mcp-config
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness auto            # detect
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness claude_code     # one harness
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness codex,pi --with-mcp-config
 ```
 
 Onboarding inside a session: `harness_detect` → `harness_scaffold({ harnesses, project })` (or `dryRun: true` to get the plan and write the files with the host's own file tools when the MCP cwd is not the project root).

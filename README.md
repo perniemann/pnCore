@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.27.0
+# pnCore v0.27.1
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -34,7 +34,7 @@ pnCore moves that step list out of the chat. `workflow_step(type, index, state)`
 
 **Gated.** Skeptic, human, and `workflow_verify` gates are built into the engine. Intent is `full auto`, `design focused`, or `involved`. Involved gates discovery, prior-art, plan, specialist list, and review, you confirm to advance. Design focused is the `design` workflow, not a third gate flavor of `full_dev`.
 
-**Multi-harness.** One canonical tree in `packages/pn-core-mcp/content/`; one engine; four adapters. `harness_detect` finds the active surface and `harness_scaffold` / `plugin-install --harness` write only the folders that surface reads, `.cursor/` (Cursor), `.claude/` + `.mcp.json` (Claude Code), `.agents/skills` + `AGENTS.md` block (Codex), `.agents/skills` + `.pi/prompts` (Pi). Pi registers the same tools natively. Matrix: `pn-core://reference/harness-matrix.md`, [ADR-0016](docs/adr/0016-harness-adapters.md).
+**Multi-harness.** One canonical tree in `packages/pn-core-mcp/content/`; one engine; four adapters. `harness_detect` finds the active surface and `harness_scaffold` / `pn-core-install --harness` write only the folders that surface reads, `.cursor/` (Cursor), `.claude/` + `.mcp.json` (Claude Code), `.agents/skills` + `AGENTS.md` block (Codex), `.agents/skills` + `.pi/prompts` (Pi). Pi registers the same tools natively. Matrix: `pn-core://reference/harness-matrix.md`, [ADR-0016](docs/adr/0016-harness-adapters.md).
 
 **Resumable.** Every run has a `run_id`. Handoff lines and usage land in JSONL. After a disconnect, load state and continue the same step list.
 
@@ -46,9 +46,38 @@ pnCore moves that step list out of the chat. `workflow_step(type, index, state)`
 
 ## Install
 
-**Prerequisite:** Node.js 22+.
+Paste this into your agent (Cursor, Claude Code, Codex or Pi), opened in the project that should get pnCore:
 
-Call `health` first: it should return version, `calendarDateUtc`, and capabilities. If it doesn't, nothing downstream (skills, agents, `workflow_step`) will load either.
+```text
+Install pnCore (github.com/perniemann/pnCore) in this project.
+
+1. Run `node --version`. Below 22: stop and tell me.
+2. Name the harness you are running in: cursor, claude_code, codex or pi.
+3. From the project root, run:
+   npx -y --package=github:perniemann/pnCore -- pn-core-install --harness <that harness> --with-mcp-config
+4. List the files it wrote. Do not edit them.
+5. Tell me what to restart or approve so the pn-core MCP server loads, then stop.
+
+After I restart: call the pn-core `health` tool and report version, calendarDateUtc and capabilities.
+No `health` tool means the server did not load: read the MCP log and tell me why. Do not reinstall.
+```
+
+It takes two turns because an agent cannot load an MCP server into the session it is running in. Turn one writes the files and the server config; you restart; turn two proves the engine is live. Files on disk prove nothing until `health` answers.
+
+What "restart" means per harness:
+
+| Harness | After the install turn |
+|---------|------------------------|
+| Cursor | Reload the window; check `pn-core` is enabled in the MCP settings |
+| Claude Code | Start a new session in the project; approve `pn-core` from `.mcp.json` and the project trust prompt |
+| Codex | Restart Codex |
+| Pi | Restart Pi and trust the project; `.pi/settings.json` loads the native tools |
+
+**Prerequisite:** Node.js 22+. The prompt checks it.
+
+**Why `pn-core-install`:** the package's default bin is the MCP server. `npx github:perniemann/pnCore plugin-install`, as these docs said before 0.27.1, starts the server with `plugin-install` as an ignored argument; an agent's shell then waits on it forever. `-y` skips npx's install prompt, which an agent cannot answer.
+
+The rest of this section is the same install by hand.
 
 <a id="mcp-any-mcp-client"></a>
 
@@ -72,14 +101,14 @@ Or add manually to `~/.cursor/mcp.json`:
 
 `GIT_TERMINAL_PROMPT=0` and `GIT_ASKPASS=echo` fail fast when git cannot authenticate (missing credentials, rate limit, or a bad URL). Without them, a credential prompt on piped stdin leaves Cursor in a forever loading state.
 
-### Project files per harness: `plugin-install --harness`
+### Project files per harness: `pn-core-install --harness`
 
 From your **target project** directory:
 
 ```bash
-npx github:perniemann/pnCore plugin-install                        # auto-detect (PNCORE_HARNESS > env > folders; falls back to cursor)
-npx github:perniemann/pnCore plugin-install --harness claude_code  # or cursor | codex | pi | codex,pi | all
-npx github:perniemann/pnCore plugin-install --harness codex --with-mcp-config --inline-rules
+npx -y --package=github:perniemann/pnCore -- pn-core-install                        # auto-detect (PNCORE_HARNESS > env > folders; falls back to cursor)
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness claude_code  # or cursor | codex | pi | codex,pi | all
+npx -y --package=github:perniemann/pnCore -- pn-core-install --harness codex --with-mcp-config --inline-rules
 ```
 
 Only the selected harness's folders are created:
@@ -97,11 +126,11 @@ Onboarding inside a session (`/pn-setup`, `/pn-new`, `project_kickoff`) uses the
 
 ### Claude Code
 
-Add the same MCP JSON to `.mcp.json` at the repo root (or `claude mcp add --scope user`), then `plugin-install --harness claude_code` for `.claude/` skills, agents, rules, and `/pn-*` commands. See [Anthropic's MCP documentation](https://docs.anthropic.com/en/docs/claude-code/mcp).
+Add the same MCP JSON to `.mcp.json` at the repo root (or `claude mcp add --scope user`), then `pn-core-install --harness claude_code` for `.claude/` skills, agents, rules, and `/pn-*` commands. See [Anthropic's MCP documentation](https://docs.anthropic.com/en/docs/claude-code/mcp).
 
 ### Codex
 
-Add `[mcp_servers.pn-core]` to `.codex/config.toml` or `~/.codex/config.toml` (`plugin-install --harness codex --with-mcp-config` writes it), then restart Codex. Skills are `$pn-<name>` from `.agents/skills`, which holds a router set of 27 so Codex's 8,000-character skill list shows each in full; the other skills load with `get_skill` (`--all-skills` copies everything); slash commands are MCP prompts (`get_command("pn-build")`); the `AGENTS.md` pnCore block carries the bootstrap.
+Add `[mcp_servers.pn-core]` to `.codex/config.toml` or `~/.codex/config.toml` (`pn-core-install --harness codex --with-mcp-config` writes it), then restart Codex. Skills are `$pn-<name>` from `.agents/skills`, which holds a router set of 27 so Codex's 8,000-character skill list shows each in full; the other skills load with `get_skill` (`--all-skills` copies everything); slash commands are MCP prompts (`get_command("pn-build")`); the `AGENTS.md` pnCore block carries the bootstrap.
 
 ### pi.dev (Pi coding agent)
 
@@ -109,7 +138,7 @@ Add `[mcp_servers.pn-core]` to `.codex/config.toml` or `~/.codex/config.toml` (`
 pi install git:github.com/perniemann/pnCore@main
 ```
 
-Pi surfaces a single **`/pn`** entry. Direct invoke: `/pn pn-build`. Native tools ship with `pi install git:…/pnCore` or `pi install .` from this repo root after `npm run build:mcp`; `plugin-install --harness pi` adds project-level `.pi/prompts` and `.agents/skills`. See [ADR-0008](docs/adr/0008-command-palette-pn-submenu.md) and [ADR-0009](docs/adr/0009-pi-native-tools.md).
+Pi surfaces a single **`/pn`** entry. Direct invoke: `/pn pn-build`. Native tools ship with `pi install git:…/pnCore` or `pi install .` from this repo root after `npm run build:mcp`; `pn-core-install --harness pi` adds project-level `.pi/prompts` and `.agents/skills`. See [ADR-0008](docs/adr/0008-command-palette-pn-submenu.md) and [ADR-0009](docs/adr/0009-pi-native-tools.md).
 
 Windows, Cloud Agents, this-checkout `node` paths, and first-npx timeouts: [packages/pn-core-mcp/README.md](packages/pn-core-mcp/README.md#installation). Clone-and-develop: [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -117,8 +146,8 @@ Windows, Cloud Agents, this-checkout `node` paths, and first-npx timeouts: [pack
 
 ## Quick start
 
-1. Install MCP and/or plugin (above).
-2. Call `health`, version, UTC date, capabilities.
+1. Run the install prompt (above) and restart.
+2. Call `health`: version, UTC date, capabilities.
 3. **New repo or greenfield:** `/pn-new` or `workflow_step("project_kickoff", 0, {})`, discovery, refs, PRD, and design docs under `docs/refs/`.
 4. **Build or extend:** `/pn-build` or `workflow_step("full_dev", 0, {})`, skips kickoff when the project already has context.
 5. Optional after the run: `/pn-deliver` for a handoff pack, or `/pn-frontend-audit`.

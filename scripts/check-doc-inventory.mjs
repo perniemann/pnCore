@@ -91,10 +91,14 @@ const MAINTAINED_DOC_ASSERTIONS = {
       "https://github.com/brave/brave-search-mcp-server",
       "https://mcp.cloudflare.com/mcp",
       "McpAutomationBridge",
-      "plugin-install --harness",
+      "pn-core-install --harness",
       "host_localsearch",
     ],
-    forbidden: ["modelcontextprotocol/servers/tree/main/src/brave-search", "`MCPBridge` plugin"],
+    forbidden: [
+      "modelcontextprotocol/servers/tree/main/src/brave-search",
+      "`MCPBridge` plugin",
+      "pnCore plugin-install",
+    ],
   },
   "docs/mcp-usage-guide.md": {
     required: ["category index with counts", "has no `/pn-game` command"],
