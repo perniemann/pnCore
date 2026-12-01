@@ -4,6 +4,12 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.27.2] - 2026-12-01
+
+### Fixed
+
+- **`pn-core-install --help` installed into a folder named `--help`.** Every argument outside the known flags was taken as the target directory, so `--help`, `-h` or a typo such as `--with-mcp` created that folder and installed pnCore into it. `--help` and `-h` now print usage and exit 0; any other unknown option exits 2 with usage and writes nothing.
+
 ## [0.27.1] - 2026-12-01
 
 Install with one agent prompt; the documented install command started the server instead of the installer.

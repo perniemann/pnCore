@@ -77,7 +77,18 @@ const FLAGS = new Set([
   "--inline-rules",
   "--all-skills",
 ]);
+const USAGE = `Usage: pn-core-install [targetDir] [--harness <cursor|claude_code|codex|pi|auto|all|list>]
+                       [--with-mcp-config] [--inline-rules] [--all-skills] [--with-shadcn]
+                       [--overwrite] [--force]
+
+From the project root (npx): npx -y --package=github:perniemann/pnCore -- pn-core-install --harness <id> --with-mcp-config
+targetDir defaults to the current directory. Full option notes: header of scripts/install-to-project.mjs.`;
+
 const argv = process.argv.slice(2);
+if (argv.includes("--help") || argv.includes("-h")) {
+  console.log(USAGE);
+  process.exit(0);
+}
 const withShadcn = argv.includes("--with-shadcn");
 const allowOverwrite = argv.includes("--overwrite");
 const forcePath = argv.includes("--force");
@@ -94,7 +105,13 @@ for (let i = 0; i < argv.length; i++) {
     i++;
   } else if (a.startsWith("--harness=")) {
     harnessArg = a.slice("--harness=".length);
-  } else if (!FLAGS.has(a)) {
+  } else if (a.startsWith("-")) {
+    // An unknown option is never a target directory: a typo must not install into ./--typo.
+    if (!FLAGS.has(a)) {
+      console.error(`install-to-project: unknown option '${a}'.\n\n${USAGE}`);
+      process.exit(2);
+    }
+  } else {
     positional.push(a);
   }
 }
