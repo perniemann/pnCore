@@ -380,3 +380,31 @@ test("PNCORE_HARNESS env drives auto-detect", () => {
     rmSync(target, { recursive: true, force: true });
   }
 });
+
+test("--help and -h print usage and write nothing", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pn-core-help-"));
+  try {
+    for (const flag of ["--help", "-h"]) {
+      const r = runInstaller([flag, "--harness", "claude_code"], { cwd, env: cleanEnv() });
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stdout, /Usage: pn-core-install/);
+      assert.match(r.stdout, /--package=github:perniemann\/pnCore -- pn-core-install/);
+    }
+    assert.deepEqual(listTop(cwd), [], "help must not install anything");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("an unknown option exits 2 and never becomes a target directory", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "pn-core-unknown-"));
+  try {
+    const r = runInstaller(["--with-mcp", "--harness", "claude_code"], { cwd, env: cleanEnv() });
+    assert.equal(r.status, 2);
+    assert.match(r.stderr, /unknown option '--with-mcp'/);
+    assert.match(r.stderr, /Usage: pn-core-install/);
+    assert.deepEqual(listTop(cwd), [], "a typo must not create ./--with-mcp");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
