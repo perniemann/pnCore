@@ -15,10 +15,7 @@ IP clearance gate in `media_director` (ADR-0031). War-room item WR-43, decided u
 ### Changed
 
 - **`reviewPassed` is a gate record under strict records.** It joins `GATE_RECORD_KEYS`, so `intent: "involved"` or `strictSkepticGates` refuses a bare `true` and checks its gate_id against the gate log. `GATE_RECORD_KEYS` is one export; `step-sequence.ts` no longer keeps a copy.
-
-### Limits
-
-- In default mode a bare `true` still passes both keys. The gate forces the question; it does not prove a person answered it.
+- **Limit:** in default mode a bare `true` still passes both keys. The gate forces the question; it does not prove a person answered it.
 
 ## [0.28.0] - 2026-12-15
 
