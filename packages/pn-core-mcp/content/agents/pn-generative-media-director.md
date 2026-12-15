@@ -54,7 +54,7 @@ The `media_director` workflow grills these six topics. State them explicitly in 
 | Visual direction | Look/tone with concrete references — not single-word mood ("cinematic" alone is insufficient) |
 | Deliverable contract | Format, dimensions, duration, aspect, container/codec for video |
 | Technical-pipeline | ComfyUI / closed API / hybrid; checkpoints; VAEs; seeds; dtype (fp16/bf16); VRAM |
-| Licensing-policy | Commercial use, realistic-person / celebrity / minor risk, training-data provenance |
+| Licensing-policy | Commercial use, realistic-person / celebrity / minor risk, training-data provenance, and the fixed third-party IP question (characters, franchises, trademarks, protected designs). A yes continues only with an original design or a named license; the answer is a `workflow_confirm` record in `ipClearance` |
 
 ## Grill protocol (concrete trigger rules)
 

@@ -6,7 +6,11 @@
 
 import { existsSync } from "fs";
 import { readFileTail } from "./file-tail.js";
-import { isSkepticGateRecord, strictGateRecordsRequired } from "./skeptic-gate-state.js";
+import {
+  GATE_RECORD_KEYS,
+  isSkepticGateRecord,
+  strictGateRecordsRequired,
+} from "./skeptic-gate-state.js";
 
 const SCAN_BYTES = 786_432;
 
@@ -102,8 +106,6 @@ export function readGateVerdicts(gateLogAbsPath: string): Map<string, string | u
   }
   return out;
 }
-
-const GATE_RECORD_KEYS = ["skepticPassed", "skepticOutputPassed", "reviewComplete"] as const;
 
 /**
  * Under strict gate records, every gate record in state must name a gate_id that

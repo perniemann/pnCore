@@ -1,5 +1,16 @@
 import { strictSkepticGatesEnabled } from "./features.js";
-const GATE_RECORD_KEYS = ["skepticPassed", "skepticOutputPassed", "reviewComplete"];
+/**
+ * State keys that a human gate sets. Under strict gate records each must be a structured record
+ * from workflow_confirm, and step-sequence checks its gate_id against the gate log. One list for
+ * both checks.
+ */
+export const GATE_RECORD_KEYS = [
+    "skepticPassed",
+    "skepticOutputPassed",
+    "reviewComplete",
+    "reviewPassed",
+    "ipClearance",
+];
 export function isSkepticGateRecord(value) {
     if (!value || typeof value !== "object" || Array.isArray(value))
         return false;
@@ -28,9 +39,7 @@ export function applySkepticGateStateChecks(step, state, requiredFromState) {
             const msg = `[strictSkepticGates] ${key} is bare true; after the user confirms, set ${key} to { verdict, go_no_go, gate_id, confirmed_at } from workflow_confirm.`;
             return { error: `Step ${step} blocked: ${msg}` };
         }
-        if ((key === "reviewComplete" || key === "skepticPassed" || key === "skepticOutputPassed") &&
-            val !== false &&
-            !isSkepticGateRecord(val)) {
+        if (val !== false && !isSkepticGateRecord(val)) {
             const msg = `[strictSkepticGates] ${key} must be a structured gate record from workflow_confirm, not a bare flag.`;
             return { error: `Step ${step} blocked: ${msg}` };
         }
@@ -61,4 +70,22 @@ export function noGoTicketRequired(state) {
         const val = state[key];
         return isSkepticGateRecord(val) && val.go_no_go === "no_go";
     });
+}
+/**
+ * media_director IP and likeness gate (ADR-0031). Runs in every mode, not only under strict
+ * records: a failed or open clearance never advances. A record must carry verdict "proceed",
+ * which the human gives only after the subject is original or licensed. A bare `true` still
+ * passes in default mode; strict records require a workflow_confirm record (see above).
+ */
+export function ipClearanceError(step, state, requiredFromState) {
+    if (!requiredFromState.includes("ipClearance"))
+        return undefined;
+    const val = state.ipClearance;
+    if (val === false) {
+        return `Step ${step} blocked: ipClearance is false. The subject uses third-party characters, franchises or trademarks. Replace it with an original design and ask the licensing question again, or stop the run.`;
+    }
+    if (isSkepticGateRecord(val) && val.verdict !== "proceed") {
+        return `Step ${step} blocked: ipClearance.verdict is "${val.verdict}". Only "proceed" advances, after the person confirms the subject is original or licensed.`;
+    }
+    return undefined;
 }

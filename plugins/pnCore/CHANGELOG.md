@@ -4,6 +4,19 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.29.0] - 2026-12-15
+
+IP clearance gate in `media_director` (ADR-0031). War-room item WR-43, decided unanimously on 2026-12-15.
+
+### Added
+
+- **`ipClearance` state key.** Licensing-policy at `media_director` step 1 always asks whether the subject uses third-party characters, franchises, trademarks or protected designs. The answer is a `workflow_confirm` record (gate_type `discovery`). Step 2 requires it and refuses `false` or any verdict other than `proceed`, in every mode. A yes continues only with an original design or a named license.
+
+### Changed
+
+- **`reviewPassed` is a gate record under strict records.** It joins `GATE_RECORD_KEYS`, so `intent: "involved"` or `strictSkepticGates` refuses a bare `true` and checks its gate_id against the gate log. `GATE_RECORD_KEYS` is one export; `step-sequence.ts` no longer keeps a copy.
+- **Limit:** in default mode a bare `true` still passes both keys. The gate forces the question; it does not prove a person answered it.
+
 ## [0.28.0] - 2026-12-15
 
 Media surface pruned, and its limit published. War-room item WR-44, decided unanimously on 2026-12-15.
