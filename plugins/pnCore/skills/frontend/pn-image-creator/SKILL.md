@@ -1,6 +1,6 @@
 ---
 name: pn-image-creator
-description: "Questionnaire-driven creation of PNG and SVG assets (logos, icons, illustrations, heroes). Grounds raster prompts in pn-cinematography-lighting and pn-image-prompt-engineering; gates on confirmation before generating."
+description: "Questionnaire-driven creation of PNG and SVG assets (logos, icons, illustrations, heroes). Grounds raster prompts in pn-cinematography-lighting; gates on confirmation before generating."
 ---
 
 # Image create (workflow questionnaire)
@@ -12,7 +12,7 @@ description: "Questionnaire-driven creation of PNG and SVG assets (logos, icons,
 
 ## Required skills before specification (raster)
 
-For **PNG or any raster** output: load **`get_skill('pn-cinematography-lighting')`** and **`get_skill('pn-image-prompt-engineering')`** at the start of the flow. Use them to shape the questionnaire answers and the final prompt: **camera** (framing, lens feel, depth), **lighting** (direction, quality, ratios, color temperature), **style** (medium, period, references). Do not generate until those dimensions are reflected in the agreed spec (user may shorten with explicit “use defaults” after you state the defaults you applied).
+For **PNG or any raster** output: load **`get_skill('pn-cinematography-lighting')`** at the start of the flow. Use them to shape the questionnaire answers and the final prompt: **camera** (framing, lens feel, depth), **lighting** (direction, quality, ratios, color temperature), **style** (medium, period, references). Do not generate until those dimensions are reflected in the agreed spec (user may shorten with explicit “use defaults” after you state the defaults you applied).
 
 ## Questionnaire (ask explicitly; do not infer)
 
@@ -26,7 +26,7 @@ For **PNG or any raster** output: load **`get_skill('pn-cinematography-lighting'
 - **Environment:** Setting, background, context.
 - **Lighting:** Motivated sources, hard vs soft, key-to-fill, color temperature—use **pn-cinematography-lighting** vocabulary; align shadow and highlight language with the described light.
 - **Camera:** Shot size, angle, lens feel (e.g. wide vs portrait focal length), depth of field when relevant.
-- **Style:** Photorealistic, flat illustration, 3D render, line art, era/film reference, etc.—tie to **pn-image-prompt-engineering** layered prompts.
+- **Style:** Photorealistic, flat illustration, 3D render, line art, era/film reference, etc.—tie to the layered prompts in **pn-cinematography-lighting**.
 
 ### 3. Technical and output
 
@@ -45,7 +45,7 @@ Before generating, gate: confirm "Image spec: [summary]. Output: [format] [dimen
 
 ## Integration
 
-- **PNG/raster:** Use **`get_skill('pn-cinematography-lighting')`** and **`get_skill('pn-image-prompt-engineering')`** to craft the prompt; use Cursor image generation; save to assets/.
+- **PNG/raster:** Use **`get_skill('pn-cinematography-lighting')`** to craft the prompt; use Cursor image generation; save to assets/.
 - **SVG:** Follow § SVG creator (format: SVG) below; the workflow is `workflow_step("image_create", 0, {})` with `imageSpec.format: "svg"`. For narrative or scene SVGs, still apply **pn-cinematography-lighting** for composition and light in the brief.
 - **ComfyUI / T2V / heavy pipelines:** **`get_agent('pn-generative-media-director')`** — do not substitute this skill alone.
 

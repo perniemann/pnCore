@@ -4,6 +4,20 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-15
+
+Media surface pruned, and its limit published. War-room item WR-44, decided unanimously on 2026-12-15.
+
+### Removed
+
+- **`pn-image-prompt-engineering`** (skills 142 to 141). Its prompt layering moves into `pn-cinematography-lighting`, which every caller already loaded with it. `get_skill("pn-image-prompt-engineering")` returns `NOT_FOUND` with the replacement named. The dead generator syntax goes with it; model names belong in the model registry, not in craft skills. ADR-0024 addendum.
+
+### Changed
+
+- **`pn-tts` is routed.** `media_director` step 1 loads it when narration or voice-over is in scope, and the media director agent lists it. Before, only other skills pointed at it.
+- **`pn-cinematography-lighting` declines third-party characters, franchises and trademarks.** Design an original instead.
+- **README Honest edges has a generative-media row.** `media_director` gates the brief, the plan and the output on a person's approval. It does not check delivered files, render film, compose scores or run GPU infrastructure.
+
 ## [0.27.2] - 2026-12-01
 
 ### Fixed

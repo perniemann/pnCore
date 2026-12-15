@@ -48,3 +48,9 @@ The catalog grew by addition. A review on 2026-11-21 measured it against the doc
 - **Keep the old tool names as aliases for one release.** The tool count and descriptions stay inflated for that release, and nothing in the engine forces callers to migrate.
 - **Inline all five backend languages into one `SKILL.md`.** About 1,200 lines on every load, most of it for languages the project does not use.
 - **One `list_content` / `get_content` pair for all eight list and get tools.** Every workflow instruction calls `get_skill`; that change touches every step and earns its own ADR.
+
+## Addendum, 2026-12-15 (0.28.0)
+
+- **Skills 142 → 141.** `pn-image-prompt-engineering` folds into `pn-cinematography-lighting` as a "Prompt layering" section. Every caller loaded both (`image_create` steps 0 and 2, `media_director` step 1, `pn-assets`, `pn-assets-manager`), and the folded skill named only generators that have since been replaced. Vendor names leave the craft text; model ids belong in the model registry (WR-24).
+- **One exception to rule 5.** `get_skill` answers the retired id with `NOT_FOUND` plus the replacement, the same pointer `svg_create` returns. It serves no content, so the description budget does not grow.
+- **`pn-tts` gets a route.** `media_director` step 1 and the media director agent load it when narration is in scope. Before, only other skills named it.

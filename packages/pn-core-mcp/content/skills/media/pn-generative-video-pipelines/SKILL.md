@@ -47,7 +47,6 @@ description: "Text-to-video and image-to-video pipelines, temporal consistency, 
 - **pn-generative-media-director** — Orchestrates shot and pipeline choices.
 - **pn-comfyui-workflows** — Node graph layout, API, and resource wiring for video subgraphs.
 - **pn-cinematography-lighting** — Vocabulary for lenses, light, and coverage in prompts.
-- **pn-image-prompt-engineering** — Clause structure for models that accept long text conditioners.
 - **pn-tts** — TTS narration audio; generate before locking visuals when dialogue is required.
 - **pn-transcribe** — Caption track generation from rendered or TTS audio.
 - **pn-video-lint** — Pre-render checklist: seed strategy, seam review, audio level, caption presence.

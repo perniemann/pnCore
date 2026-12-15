@@ -1,6 +1,6 @@
 ---
 name: pn-assets
-description: Create a logo, icon, SVG, raster image, or diagram — questionnaire-driven so content is discussed before generation. Raster paths use pn-cinematography-lighting and pn-image-prompt-engineering for camera, lighting, and style. Routes to SVG, image, or pn-diagram internally.
+description: Create a logo, icon, SVG, raster image, or diagram — questionnaire-driven so content is discussed before generation. Raster paths use pn-cinematography-lighting for camera, lighting, and style. Routes to SVG, image, or pn-diagram internally.
 ---
 
 # pn-assets
@@ -35,7 +35,7 @@ Single entry point for creating any visual asset. Asks what you need, then runs 
    When MCP `workflow_step` is available: call `workflow_step("image_create", 0, {})` and follow each returned instruction.
 
    Otherwise run the image flow:
-   1. Load **`get_skill("pn-cinematography-lighting")`**, **`get_skill("pn-image-prompt-engineering")`**, and **`get_skill("pn-image-creator")`**. Present questionnaire (Subject/content, environment, **lighting**, **camera**, style, technical/output, constraints). Use `ask_question` when available.
+   1. Load **`get_skill("pn-cinematography-lighting")`** and **`get_skill("pn-image-creator")`**. Present questionnaire (Subject/content, environment, **lighting**, **camera**, style, technical/output, constraints). Use `ask_question` when available.
    2. Produce image spec and output contract; spec must reflect grounded camera, lighting, and style (not vague mood only). Gate: do not generate until user confirms.
    3. On confirmation: for PNG use the two skills again to finalize the prompt, then Cursor image generation; for SVG fall through to SVG flow above. Save to `assets/` or user path.
    4. Run `get_skill("pn-render-verify")` on the saved file, then `get_skill("pn-skeptic-challenge")` in post-build mode. Gate before declaring done. Do not skip.

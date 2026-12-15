@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.27.2
+# pnCore v0.28.0
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -12,7 +12,7 @@ pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, an
 
 It runs named workflows through a deterministic `workflow_step` engine: discovery, plan, build, review on `full_dev`; design, audits, assets, and deliver as other types, backed by skills, agents, rules, and `pn-core://` resources, not a folder of prompts.
 
-**Catalog:** 142 skills, 9 public agents + 6 internal orchestration agents, 29 visible slash palette files (28 under **`pn`** submenu + **`/pn`** stub) + 18 palette-hidden surgical commands (47 command files total), 25 MCP tools, 15 workflow types, plus `pn-core://` resources and prompts.
+**Catalog:** 141 skills, 9 public agents + 6 internal orchestration agents, 29 visible slash palette files (28 under **`pn`** submenu + **`/pn`** stub) + 18 palette-hidden surgical commands (47 command files total), 25 MCP tools, 15 workflow types, plus `pn-core://` resources and prompts.
 
 ---
 
@@ -242,6 +242,7 @@ Load before a build session: `pn-core://reference/best-practices.md`, `pn-core:/
 | Solidity / web3 | Security rule `pn-web3-security` and one contract skill; no stack entry, workflow or eval | Use for review support, not delivery |
 | Unreal, Godot | `engine_feature` drives the editor through a third-party MCP server you install; tool coverage varies by server | Run the `pn-engine-mcp` comparison at step 0 and verify the tool list before planning |
 | Mobile, visionOS, WebXR | Specialist agents exist but are not auto-routed | Invoke `pn-mobile-builder`, `pn-visionos-engineer` or `pn-webxr-developer` directly |
+| Generative media | `media_director` pins the pipeline and gates the brief, the plan and the output on a person's approval. It does not check delivered files, render film, compose scores or run GPU infrastructure | Use it for stills and short generated video. Run film, VFX and audio post in a studio pipeline |
 | Vue, Svelte, Angular, Unity | Limited support | Prefer React, Astro, Next, vanilla web, Node, Three.js / Babylon, n8n |
 
 **Best fit:** teams building with Cursor, Claude Code, Codex, or Pi on React, Astro, Next.js, vanilla web, Node backends, Three.js / Babylon / gamedev, and n8n. Inventory: [docs/plugin-reference.md](docs/plugin-reference.md).

@@ -227,11 +227,19 @@ export async function handleListSkills(args) {
     const cap = limit === 0 ? skills.length : (limit ?? skills.length);
     return textContent(JSON.stringify(skills.slice(0, cap)));
 }
+/** Skills removed from the catalog, with the replacement to name in the error. */
+export const RETIRED_SKILLS = {
+    "pn-image-prompt-engineering": "pn-image-prompt-engineering was retired in 0.28.0 (ADR-0024 addendum): its prompt layering now lives in pn-cinematography-lighting.",
+};
 export async function handleGetSkill(args) {
     const { id, run_id } = args;
     let content = getSkill(id);
-    if (content == null)
+    if (content == null) {
+        const retired = RETIRED_SKILLS[id];
+        if (retired)
+            return mcpError("NOT_FOUND", retired, { id, retired: true });
         return mcpError("NOT_FOUND", `Skill not found: ${id}`, { id });
+    }
     const max = getContentMaxChars();
     if (max < Number.MAX_SAFE_INTEGER) {
         content = truncateResourceBody(content, "get_skill", id, max);

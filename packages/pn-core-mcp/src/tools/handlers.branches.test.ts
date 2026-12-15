@@ -216,6 +216,16 @@ describe("catalog reads", () => {
     expect(JSON.parse((await h.handleListCommands()).content[0]!.text).length).toBeGreaterThan(10);
     expect(JSON.parse((await h.handleListRules()).content[0]!.text).length).toBeGreaterThan(10);
   });
+
+  it("names the replacement when a retired skill id is requested", async () => {
+    await load({});
+    for (const id of Object.keys(h.RETIRED_SKILLS)) {
+      const r = await h.handleGetSkill({ id });
+      expect(code(r)).toBe("NOT_FOUND");
+      expect(body(r).retired).toBe(true);
+      expect(String(body(r).message ?? r.content[0]!.text)).toContain("pn-cinematography-lighting");
+    }
+  });
 });
 
 describe("workflow_step", () => {
