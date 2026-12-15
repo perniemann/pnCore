@@ -194,14 +194,28 @@ describe("resolveRoleTier", () => {
     const { resolveRoleTier } = await import("./model-tiers.js");
     const r = resolveRoleTier("orchestrator");
     expect(r.tier).toBe("long_horizon");
-    expect(r.exemplar).toBe("claude-fable-5-1");
+    expect(r.exemplar).toBe("claude-fable-5-2");
   });
 
-  it("maps Fable 5.1 slugs via TIER_META long_horizon exemplar and prefix match", async () => {
+  it("names Fable 5.2 as the long_horizon exemplar", async () => {
     const { TIER_META } = await import("./model-tiers.js");
-    expect(TIER_META.long_horizon.exemplar).toBe("claude-fable-5-1");
-    expect(TIER_META.long_horizon.alternates).toContain("claude-fable-5");
-    expect(TIER_META.long_horizon.description).toMatch(/Fable 5\.1/);
+    expect(TIER_META.long_horizon.exemplar).toBe("claude-fable-5-2");
+    expect(TIER_META.long_horizon.description).toMatch(/Fable 5\.2/);
+  });
+
+  it("resolves tournament builders per harness: Cursor keeps the path id, others use their row", async () => {
+    const { resolveTournamentBuilderModel, HARNESS_MODEL_CATALOG } =
+      await import("./model-tiers.js");
+    expect(resolveTournamentBuilderModel("gemini-3.1-pro", "standard", "standard").model).toBe(
+      "gemini-3.1-pro"
+    );
+    for (const h of ["claude_code", "codex", "pi"] as const) {
+      const r = resolveTournamentBuilderModel("gemini-3.1-pro", "standard", "standard", h);
+      expect(r.model).toBe(HARNESS_MODEL_CATALOG[h].standard.model);
+      const capped = resolveTournamentBuilderModel("gemini-3.1-pro", "premium", "fast", h);
+      expect(capped).toMatchObject({ tier: "fast", capped: true });
+      expect(capped.model).toBe(HARNESS_MODEL_CATALOG[h].fast.model);
+    }
   });
 
   it("applies tierAliases when provided", async () => {

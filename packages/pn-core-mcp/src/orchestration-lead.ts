@@ -4,6 +4,7 @@
  */
 
 import type { HarnessId } from "./harness.js";
+import { MODEL_REGISTRY } from "./model-registry.js";
 import {
   applyTierAlias,
   describeTierModel,
@@ -116,7 +117,7 @@ function slugMatchesTier(slug: string, candidate: string): boolean {
   return hasVendorPrefixedSlug(normSlug, normCandidate);
 }
 
-/** Match sessionModel against all tier exemplars and alternates in TIER_META. */
+/** Match sessionModel against tier exemplars and alternates, plus registry ids with a sessionTier. */
 export function resolveSessionModelTier(sessionModel: string): ModelTier | null {
   const trimmed = sessionModel.trim();
   if (!trimmed) return null;
@@ -131,7 +132,11 @@ export function resolveSessionModelTier(sessionModel: string): ModelTier | null 
   };
   for (const tier of Object.keys(TIER_META) as ModelTier[]) {
     const meta = TIER_META[tier];
-    const candidates = [meta.exemplar, ...meta.alternates];
+    const candidates = [
+      meta.exemplar,
+      ...meta.alternates,
+      ...MODEL_REGISTRY.filter((e) => e.sessionTier === tier).map((e) => e.id),
+    ];
     for (const c of candidates) {
       if (slugMatchesTier(trimmed, c)) {
         if (rank[tier] >= bestRank) {

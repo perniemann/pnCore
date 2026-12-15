@@ -37,7 +37,7 @@ See also: `pn-core://reference/parallel-rules.md`; model tier names and per-harn
 For scheduled loops ([`loop-catalog/escalation-queue.md`](loop-catalog/escalation-queue.md)):
 
 1. **Default tick:** fast tier (`explore` / `shell`, readonly when possible).
-2. **After 2 verification failures** on the same finding (recorded in `.pncore/loops/<id>/STATE.md`): bump lead to **long_horizon** (e.g. claude-fable-5-1) for replanning only; delegate edits to **standard** `generalPurpose` subagents.
+2. **After 2 verification failures** on the same finding (recorded in `.pncore/loops/<id>/STATE.md`): bump lead to **long_horizon** (e.g. claude-fable-5-2) for replanning only; delegate edits to **standard** `generalPurpose` subagents.
 3. **Log every escalation** in STATE `Escalations` table; downgrade when verify passes or turn cap hit.
 
 Never start a routine maintainer loop on long_horizon — Fable is for orchestration and escalation, not every tick.
@@ -68,15 +68,17 @@ Task({
 
 ## Model tier ↔ harness models
 
-`workflow_step` and `suggest_model_tier` name the model of the **active harness** (`harness_detect` precedence: `PNCORE_HARNESS` > process env > workspace folders; Cursor when nothing is detected). Every hint carries `harness`, `model`, `effort` and `harnessSource`; `suggest_model_tier({ harness })` asks for another harness. Source of truth: `HARNESS_MODEL_CATALOG` in `packages/pn-core-mcp/src/model-tiers.ts`.
+`workflow_step` and `suggest_model_tier` name the model of the **active harness** (`harness_detect` precedence: `PNCORE_HARNESS` > process env > workspace folders; Cursor when nothing is detected). Every hint carries `harness`, `model`, `effort` and `harnessSource`; `suggest_model_tier({ harness })` asks for another harness. Source of truth: `HARNESS_MODEL_CATALOG` in `packages/pn-core-mcp/src/model-tiers.ts`; every id is declared in `model-registry.ts` with its status and source. The table below is generated; do not edit it by hand.
 
-| pnCore tier | Cursor | Claude Code (`model` + effort) | Codex (exemplar) | Pi (exemplar) |
-|-------------|--------|--------------------------------|------------------|---------------|
-| **fast** | composer-2.5-fast | sonnet + low (alt. haiku) | gpt-5.5 + low | sonnet + low |
-| **standard** | claude-4.6-sonnet-medium-thinking | sonnet + medium | gpt-5.3-codex + medium | sonnet + medium |
-| **premium** | claude-opus-4-8-thinking-high | opus + high | gpt-5.5 + high | opus + high |
-| **premium_thinking** | claude-opus-4-8-thinking-high + MAX | opus + high (no MAX mode) | gpt-5.5 + xhigh | opus + xhigh |
-| **long_horizon** | claude-fable-5-1 | claude-fable-5-1 + high (alt. opus) | gpt-5.5 + xhigh | claude-fable-5-1 + high |
+<!-- model-table:start (generated from HARNESS_MODEL_CATALOG; npm run sync:model-tables) -->
+| pnCore tier | Cursor | Claude Code (`model` + effort) | Codex | Pi |
+|-------------|--------|--------------------------------|-------|----|
+| **fast** | composer-2.5-fast (alt. gemini-3-flash) | sonnet + low (alt. haiku) | gpt-6.3-astra + low | sonnet + low |
+| **standard** | claude-4.6-sonnet-medium-thinking (alt. gpt-5.5-medium) | sonnet + medium | gpt-6.3-astra + medium | sonnet + medium |
+| **premium** | claude-opus-4-8-thinking-high | opus + high | gpt-6.3-astra + high | opus + high |
+| **premium_thinking** | claude-opus-4-8-thinking-high + MAX | opus + high | gpt-6.3-astra + xhigh | opus + xhigh |
+| **long_horizon** | claude-fable-5-2 (alt. claude-opus-4-8-thinking-high) | claude-fable-5-2 + high (alt. opus) | gpt-6.3-astra + xhigh | claude-fable-5-2 + high (alt. opus) |
+<!-- model-table:end -->
 
 On Claude Code pass `model` to the Task tool and the effort to the session; Cursor ids carry the effort in the name. MCP `suggest_model_tier` with `role: "orchestrator"` returns **long_horizon**. See `pn-core://reference/loop-orchestration-guide.md`.
 

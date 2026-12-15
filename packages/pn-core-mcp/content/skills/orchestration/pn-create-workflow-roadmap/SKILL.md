@@ -61,13 +61,15 @@ For each phase in the plan, determine which pn-core commands/skills run at each 
 
 Use these rules to assign model tiers per step. **Canonical five-tier names** (used by `workflow_step` and `suggest_model_tier`) map to the roadmap vocabulary below:
 
-| Roadmap tier | pnCore model tier | Exemplar (July 2026) |
-|--------------|-------------------|----------------------|
-| **Low** | `fast` | composer-2.5-fast |
-| **Medium** | `standard` | claude-4.6-sonnet-medium-thinking |
-| **High** | `premium` | claude-opus-4-8-thinking-high |
-| **Highest** | `premium_thinking` | claude-opus-4-8-thinking-high + MAX |
-| **Orchestration** | `long_horizon` | claude-fable-5 (alternates in `TIER_META`) |
+| Roadmap tier | pnCore model tier |
+|--------------|-------------------|
+| **Low** | `fast` |
+| **Medium** | `standard` |
+| **High** | `premium` |
+| **Highest** | `premium_thinking` |
+| **Orchestration** | `long_horizon` |
+
+Model ids per harness: the generated table in `pn-core://reference/subagent-routing.md`. Do not copy ids into the roadmap; name the tier.
 
 | Model Tier | Assign when |
 |------------|-------------|

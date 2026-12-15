@@ -101,7 +101,7 @@
           "worktree": ".worktrees/bon-path-b",
           "summary": "Regex pipeline with explicit stages",
           "constraint": "Optimize happy path",
-          "model": "gpt-5.3-codex",
+          "model": "gpt-6.3-astra",
           "verify_commands": [{ "cmd": "npm test -- parseUserInput", "exit": 0 }]
         }
       ],
