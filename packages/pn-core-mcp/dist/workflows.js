@@ -747,6 +747,7 @@ function toposortSlices(sliceIds, dependsOnMap) {
     }
     return result.length === sliceIds.length ? result : null;
 }
+/** Cursor picker ids; other harnesses resolve their own row per tier (WR-24). */
 const TOURNAMENT_PATH_DEFS = [
     {
         id: "path-a",
@@ -1516,8 +1517,9 @@ export function getWorkflowStep(workflowType, step, state) {
                 : "standard";
             const maxCostTier = applyTierAlias(rawMaxCostTier, loadFeatures().tierAliases);
             const paths = TOURNAMENT_PATH_DEFS.slice(0, tournamentN);
+            const { harness } = modelHarness();
             const tasks = paths.map((p) => {
-                const builder = resolveTournamentBuilderModel(p.model, p.builderTier, maxCostTier);
+                const builder = resolveTournamentBuilderModel(p.model, p.builderTier, maxCostTier, harness);
                 const capNote = builder.capped
                     ? ` (capped to ${builder.tier} tier per bestOfN.maxCostTier=${maxCostTier})`
                     : "";

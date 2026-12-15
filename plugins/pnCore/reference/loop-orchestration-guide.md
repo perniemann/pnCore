@@ -97,13 +97,15 @@ See [`subagent-routing.md`](subagent-routing.md) for Task parameters. Summary:
 
 ### Model tier ladder
 
-| Tier | Exemplar | Use |
-|------|----------|-----|
-| **fast** | composer-2.5-fast | Triage, explore, shell, routine loop ticks |
-| **standard** | claude-4.6-sonnet-medium-thinking | Implementation, checker |
-| **premium** | claude-opus-4-8-thinking-high | Security review, skeptic, planning |
-| **premium_thinking** | Opus + MAX | Judge, strategic frame, best-of-N |
-| **long_horizon** | claude-fable-5-1 | Sustained orchestration, escalation |
+| Tier | Use |
+|------|-----|
+| **fast** | Triage, explore, shell, routine loop ticks |
+| **standard** | Implementation, checker |
+| **premium** | Security review, skeptic, planning |
+| **premium_thinking** | Judge, strategic frame, best-of-N |
+| **long_horizon** | Sustained orchestration, escalation |
+
+Model ids per harness: the generated table in `pn-core://reference/subagent-routing.md`.
 
 Resolve tiers via MCP `suggest_model_tier` (`role`: explorer | builder | core_builder | mechanical | judge | checker | skeptic | first_reviewer | delta_reviewer | **orchestrator**; optional `harness`). Override with `PNCORE_FEATURES.modelTierOverrides` and `tierAliases`.
 

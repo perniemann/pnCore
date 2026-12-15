@@ -1279,6 +1279,7 @@ describe("workflows contract", () => {
       });
 
       it("step 1 enforces maxCostTier on builder prompts", async () => {
+        vi.stubEnv("PNCORE_HARNESS", "cursor");
         vi.stubEnv(
           "PNCORE_FEATURES",
           JSON.stringify({ bestOfN: { enabled: true, maxCostTier: "fast" } })

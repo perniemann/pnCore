@@ -28,7 +28,7 @@ export type ResolveLeadOrchestrationOptions = {
 };
 /** Normalize picker slug for comparison against TIER_META exemplars/alternates. */
 export declare function normalizeSessionModelSlug(sessionModel: string): string;
-/** Match sessionModel against all tier exemplars and alternates in TIER_META. */
+/** Match sessionModel against tier exemplars and alternates, plus registry ids with a sessionTier. */
 export declare function resolveSessionModelTier(sessionModel: string): ModelTier | null;
 /**
  * Resolve orchestrator-lead vs implementer mode from workflow state and step context.

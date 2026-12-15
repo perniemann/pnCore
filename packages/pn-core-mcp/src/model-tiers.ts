@@ -6,9 +6,9 @@
  * a security audit, or a strategic-frame step benefits from a premium model
  * (and sometimes MAX Mode / extended thinking).
  *
- * This module is the single source of truth for tier names, exemplar models,
- * and the inline hint format. Bump the exemplars here when Cursor's picker
- * rotates models — every workflow step's hint updates automatically.
+ * This module owns tier names, per-harness rows and the inline hint format.
+ * Model ids themselves are declared in `model-registry.ts` (WR-24, ADR-0032);
+ * `check-model-ids` fails on any id used here that the registry lacks or retired.
  *
  * Disambiguation: pnCore already uses the word "tier" for *delivery* tiers
  * (MVP/Full, see `pn-core://reference/delivery-tier-criteria.md`) and
@@ -48,7 +48,7 @@ export const TIER_META: Record<ModelTier, TierMeta> = {
   },
   standard: {
     exemplar: "claude-4.6-sonnet-medium-thinking",
-    alternates: ["gpt-5.3-codex", "gpt-5.5-medium"],
+    alternates: ["gpt-5.5-medium"],
     description:
       "Daily-driver tier: scoped reasoning, implementation, structured Q&A, checker subagents. Balanced cost.",
   },
@@ -65,10 +65,10 @@ export const TIER_META: Record<ModelTier, TierMeta> = {
       "Premium + MAX Mode (extended thinking): security audit, financial models, strategic frame, contract design, best-of-N judge.",
   },
   long_horizon: {
-    exemplar: "claude-fable-5-1",
-    alternates: ["claude-fable-5", "claude-opus-4-8-thinking-high"],
+    exemplar: "claude-fable-5-2",
+    alternates: ["claude-opus-4-8-thinking-high"],
     description:
-      "Long-horizon tier: multi-hour loop orchestration, sustained planning, escalation after cheap-tier verify failures (Anthropic Fable 5.1). Opus remains the daily-driver premium.",
+      "Long-horizon tier: multi-hour loop orchestration, sustained planning, escalation after cheap-tier verify failures (Anthropic Fable 5.2). Opus remains the daily-driver premium.",
   },
 };
 
@@ -117,21 +117,21 @@ export const HARNESS_MODEL_CATALOG: Record<HarnessId, Record<ModelTier, HarnessT
     standard: { model: "sonnet", effort: "medium", alternates: [] },
     premium: { model: "opus", effort: "high", alternates: [] },
     premium_thinking: { model: "opus", effort: "high", alternates: [] },
-    long_horizon: { model: "claude-fable-5-1", effort: "high", alternates: ["opus"] },
+    long_horizon: { model: "claude-fable-5-2", effort: "high", alternates: ["opus"] },
   },
   codex: {
-    fast: { model: "gpt-5.5", effort: "low", alternates: [] },
-    standard: { model: "gpt-5.3-codex", effort: "medium", alternates: ["gpt-5.5"] },
-    premium: { model: "gpt-5.5", effort: "high", alternates: [] },
-    premium_thinking: { model: "gpt-5.5", effort: "xhigh", alternates: [] },
-    long_horizon: { model: "gpt-5.5", effort: "xhigh", alternates: [] },
+    fast: { model: "gpt-6.3-astra", effort: "low", alternates: [] },
+    standard: { model: "gpt-6.3-astra", effort: "medium", alternates: [] },
+    premium: { model: "gpt-6.3-astra", effort: "high", alternates: [] },
+    premium_thinking: { model: "gpt-6.3-astra", effort: "xhigh", alternates: [] },
+    long_horizon: { model: "gpt-6.3-astra", effort: "xhigh", alternates: [] },
   },
   pi: {
     fast: { model: "sonnet", effort: "low", alternates: [] },
     standard: { model: "sonnet", effort: "medium", alternates: [] },
     premium: { model: "opus", effort: "high", alternates: [] },
     premium_thinking: { model: "opus", effort: "xhigh", alternates: [] },
-    long_horizon: { model: "claude-fable-5-1", effort: "high", alternates: ["opus"] },
+    long_horizon: { model: "claude-fable-5-2", effort: "high", alternates: ["opus"] },
   },
 };
 
@@ -215,7 +215,7 @@ export function resolveRoleTier(
       "First independent review of a risky slice (auth, data, payments, performance ceiling, new tool route).",
     delta_reviewer: "Delta re-review: only the fix diff after a first review already passed.",
     orchestrator:
-      "Long-horizon loop lead: sustained orchestration, escalation queue, multi-hour scheduled runs (Fable 5.1).",
+      "Long-horizon loop lead: sustained orchestration, escalation queue, multi-hour scheduled runs (Fable 5.2).",
   };
   return buildSuggestedTier(tier, roleRationale[role] ?? TIER_META[tier].description, harness);
 }
@@ -306,16 +306,19 @@ export function capModelTier(tier: ModelTier, maxTier: ModelTier): ModelTier {
 }
 
 /**
- * Resolve the builder model exemplar for a tournament path, enforcing maxCostTier.
- * When capped, returns the max tier exemplar instead of the path's preferred model.
+ * Resolve the builder model for a tournament path, enforcing maxCostTier. The path's preferred
+ * model is a Cursor picker id, so it applies only on Cursor; every other harness gets its own
+ * row for the (capped) tier. When capped on Cursor, returns the max tier's Cursor row.
  */
 export function resolveTournamentBuilderModel(
   preferredModel: string,
   builderTier: ModelTier,
-  maxCostTier: ModelTier
+  maxCostTier: ModelTier,
+  harness: HarnessId = "cursor"
 ): { tier: ModelTier; model: string; capped: boolean } {
   const tier = capModelTier(builderTier, maxCostTier);
   const capped = tier !== builderTier;
-  const model = capped ? TIER_META[tier].exemplar : preferredModel;
+  const row = HARNESS_MODEL_CATALOG[harness][tier];
+  const model = harness === "cursor" && !capped ? preferredModel : row.model;
   return { tier, model, capped };
 }

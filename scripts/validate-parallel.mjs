@@ -38,6 +38,7 @@ const PARALLEL_SCRIPTS = [
   "scripts/validate-slice-verify.mjs",
   "scripts/validate-eval-yaml.mjs",
   "scripts/check-doc-links.mjs",
+  "scripts/check-model-ids.mjs",
   "scripts/check-public-voice.mjs",
   "scripts/check-adr-index.mjs",
   "scripts/check-router-skills.mjs",

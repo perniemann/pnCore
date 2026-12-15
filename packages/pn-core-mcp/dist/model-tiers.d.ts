@@ -6,9 +6,9 @@
  * a security audit, or a strategic-frame step benefits from a premium model
  * (and sometimes MAX Mode / extended thinking).
  *
- * This module is the single source of truth for tier names, exemplar models,
- * and the inline hint format. Bump the exemplars here when Cursor's picker
- * rotates models — every workflow step's hint updates automatically.
+ * This module owns tier names, per-harness rows and the inline hint format.
+ * Model ids themselves are declared in `model-registry.ts` (WR-24, ADR-0032);
+ * `check-model-ids` fails on any id used here that the registry lacks or retired.
  *
  * Disambiguation: pnCore already uses the word "tier" for *delivery* tiers
  * (MVP/Full, see `pn-core://reference/delivery-tier-criteria.md`) and
@@ -85,10 +85,11 @@ export declare function applyTierAlias(tier: ModelTier, aliases?: Partial<Record
 /** Clamp `tier` to at most `maxTier` (for bestOfN.maxCostTier builder cap). */
 export declare function capModelTier(tier: ModelTier, maxTier: ModelTier): ModelTier;
 /**
- * Resolve the builder model exemplar for a tournament path, enforcing maxCostTier.
- * When capped, returns the max tier exemplar instead of the path's preferred model.
+ * Resolve the builder model for a tournament path, enforcing maxCostTier. The path's preferred
+ * model is a Cursor picker id, so it applies only on Cursor; every other harness gets its own
+ * row for the (capped) tier. When capped on Cursor, returns the max tier's Cursor row.
  */
-export declare function resolveTournamentBuilderModel(preferredModel: string, builderTier: ModelTier, maxCostTier: ModelTier): {
+export declare function resolveTournamentBuilderModel(preferredModel: string, builderTier: ModelTier, maxCostTier: ModelTier, harness?: HarnessId): {
     tier: ModelTier;
     model: string;
     capped: boolean;

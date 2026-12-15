@@ -1,6 +1,6 @@
 {
   "name": "pn-core",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "description": "MCP engine that runs software delivery as named, gated steps — skills, agents, rules, and pn-core:// resources for Cursor, Claude Code, Codex, and Pi.",
   "private": true,
   "type": "module",
@@ -36,6 +36,8 @@
     "test:full": "npm run lint && npm run sync:content && npm run build:mcp && npm run test:coverage && npm run test:scripts && npm run smoke:npx-mcp && npm run validate",
     "build:mcp": "npm install --prefix packages/pn-core-mcp --include=dev && npm run build --prefix packages/pn-core-mcp",
     "sync:content": "node scripts/sync-content-to-plugin.mjs",
+    "sync:model-tables": "node scripts/sync-model-tables.mjs",
+    "check:model-ids": "node scripts/check-model-ids.mjs",
     "sync:version": "node scripts/sync-version.mjs",
     "postversion": "npm run sync:version",
     "setup": "npm install && npm run build:mcp && node scripts/setup-hooks.mjs",

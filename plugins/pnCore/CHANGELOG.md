@@ -4,6 +4,23 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-15
+
+One model registry, checked (ADR-0032). War-room item WR-24, widened and decided unanimously on 2026-12-15.
+
+### Added
+
+- **`src/model-registry.ts`.** Every model id is declared once with kind (`llm`, `image`, `video`, `music`, `tts`, `stt`), status (`current`, `unverified`, `deprecated`, `retired`), check date and source. First media entries: `veo-3.1-generate-001` (current) and Nano Banana 3 (`unverified`: no Gemini API id published).
+- **`check-model-ids` in `validate`.** An unknown or retired id in engine source or canonical content fails CI. Deprecated uses and never-checked entries are reported, not failed.
+- **Generated tier table.** `subagent-routing.md` embeds the tier-by-harness table built from `HARNESS_MODEL_CATALOG` (`npm run sync:model-tables`); a vitest drift test fails when they differ.
+
+### Changed
+
+- **Model rows refreshed.** Claude Code and Pi `long_horizon`: `claude-fable-5-2`. Codex, every tier: `gpt-6.3-astra` with its effort level. Cursor rows stay `unverified` until checked against the picker.
+- **Tournament builders resolve per harness.** Path ids are Cursor picker ids and apply only on Cursor; Claude Code, Codex and Pi get their own row for the capped tier.
+- **Hand-kept model tables removed** from `loop-orchestration-guide.md`, `RUNBOOK.md` and `pn-create-workflow-roadmap`; they point at the generated table.
+- **Older session ids keep their routing.** `sessionTier` in the registry maps `claude-fable-5-1` and `gpt-5.3-codex` sessions to their tiers without listing them as exemplars.
+
 ## [0.29.0] - 2026-12-15
 
 IP clearance gate in `media_director` (ADR-0031). War-room item WR-43, decided unanimously on 2026-12-15.

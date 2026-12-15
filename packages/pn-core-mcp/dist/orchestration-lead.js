@@ -2,6 +2,7 @@
  * Dynamic orchestrator-lead mode for workflow_step parallel fan-out.
  * Tier-first (not vendor-locked): optimized for long_horizon, works with premium+intent.
  */
+import { MODEL_REGISTRY } from "./model-registry.js";
 import { applyTierAlias, describeTierModel, isModelTier, resolveRoleTier, TIER_META, } from "./model-tiers.js";
 /** Normalize picker slug for comparison against TIER_META exemplars/alternates. */
 export function normalizeSessionModelSlug(sessionModel) {
@@ -81,7 +82,7 @@ function slugMatchesTier(slug, candidate) {
         return true;
     return hasVendorPrefixedSlug(normSlug, normCandidate);
 }
-/** Match sessionModel against all tier exemplars and alternates in TIER_META. */
+/** Match sessionModel against tier exemplars and alternates, plus registry ids with a sessionTier. */
 export function resolveSessionModelTier(sessionModel) {
     const trimmed = sessionModel.trim();
     if (!trimmed)
@@ -97,7 +98,11 @@ export function resolveSessionModelTier(sessionModel) {
     };
     for (const tier of Object.keys(TIER_META)) {
         const meta = TIER_META[tier];
-        const candidates = [meta.exemplar, ...meta.alternates];
+        const candidates = [
+            meta.exemplar,
+            ...meta.alternates,
+            ...MODEL_REGISTRY.filter((e) => e.sessionTier === tier).map((e) => e.id),
+        ];
         for (const c of candidates) {
             if (slugMatchesTier(trimmed, c)) {
                 if (rank[tier] >= bestRank) {
