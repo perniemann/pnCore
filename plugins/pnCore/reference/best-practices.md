@@ -96,7 +96,7 @@ The 2026 industry stance (OpenAI, Anthropic, Google) is a **stack**, not a singl
 
 | Layer | Optimize | Unit | pnCore owner |
 |-------|----------|------|----------------|
-| **Prompt** | Wording, structure, examples, output contract | One turn | `pn-prompt-optimize` (4-Block layout); `pn-image-prompt-engineering` for diffusion |
+| **Prompt** | Wording, structure, examples, output contract | One turn | `pn-prompt-optimize` (4-Block layout); `pn-cinematography-lighting` for image and video prompts |
 | **Context** | What enters the window each turn | One inference | `pn-context-engineering` (tiers); `pn-budget-cost-monitor` (stable-prefix ordering, tool-output hygiene) |
 | **Loop** | The system that decides what to prompt, when, and when to stop | Many turns | `workflow_step` engine (`workflows.ts`); gates (`workflow_confirm`, `approval_checkpoint`); `pn-loop`, `pn-review-optimize-loop`, `pn-skeptic-challenge` |
 

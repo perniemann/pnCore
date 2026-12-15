@@ -410,7 +410,7 @@ const frontendAuditSteps: StepDef[] = [
 const imageCreateSteps: StepDef[] = [
   {
     instruction:
-      "Load get_skill('pn-image-creator'). Ask the format first: PNG (raster) or SVG (logo, icon, illustration, animation). PNG: also load get_skill('pn-cinematography-lighting') and get_skill('pn-image-prompt-engineering'); present the raster questionnaire (subject, environment, lighting, camera, style, output, constraints). SVG: present the SVG questionnaire from the skill (purpose, identity, style, animation, colors, size, constraints). Use ask_question when available. Do not infer. After user replies, call workflow_step(step=1) with state: { imageSpec } where imageSpec.format is 'png' or 'svg'.",
+      "Load get_skill('pn-image-creator'). Ask the format first: PNG (raster) or SVG (logo, icon, illustration, animation). PNG: also load get_skill('pn-cinematography-lighting'); present the raster questionnaire (subject, environment, lighting, camera, style, output, constraints). SVG: present the SVG questionnaire from the skill (purpose, identity, style, animation, colors, size, constraints). Use ask_question when available. Do not infer. After user replies, call workflow_step(step=1) with state: { imageSpec } where imageSpec.format is 'png' or 'svg'.",
     gate: "human",
     nextStep: 1,
     requiredFromState: [],
@@ -426,7 +426,7 @@ const imageCreateSteps: StepDef[] = [
   },
   {
     instruction:
-      "Generate per imageSpec. PNG: finalize the prompt via pn-cinematography-lighting + pn-image-prompt-engineering, then generate; save to assets/. SVG: hand-author per spec using get_skill('pn-svg'); write to assets/ or the spec path. When done, call workflow_step(step=3) with state: { imageComplete: true, outputPath }.",
+      "Generate per imageSpec. PNG: finalize the prompt via pn-cinematography-lighting, then generate; save to assets/. SVG: hand-author per spec using get_skill('pn-svg'); write to assets/ or the spec path. When done, call workflow_step(step=3) with state: { imageComplete: true, outputPath }.",
     gate: "model",
     nextStep: 3,
     requiredFromState: ["specConfirmed", "imageSpec"],
@@ -469,7 +469,7 @@ const mediaDirectorSteps: StepDef[] = [
   },
   {
     instruction:
-      "Required-topics questionnaire with INLINE ADAPTIVE GRILL. Load get_skill('pn-cinematography-lighting'), get_skill('pn-image-prompt-engineering'), get_skill('pn-image-creator'), and get_skill('pn-generative-video-pipelines') when video is in scope. Present these six sections ONE BY ONE via ask_question: (1) Purpose, (2) Audience-goal, (3) Visual direction, (4) Deliverable contract (format/dimensions/duration/aspect), (5) Technical-pipeline (ComfyUI / closed API / hybrid; checkpoints; VAEs; seeds; dtype; VRAM), (6) Licensing-policy (commercial use, realistic-person/celebrity/minor risk). After EACH answer, apply the GRILL TRIGGER RULES verbatim — fire get_skill('pn-grill') inline on that branch when ANY of: (a) blank; (b) answer length < 10 characters; (c) single-word value for visual_direction or purpose; (d) the answer contradicts a previously answered topic. ALSO: when state.grillTopics === true, force grill on every topic regardless of answer quality; when state.grillTopics === false (explicitly set), skip grill even on weak answers and emit gate_log_append { outcome: 'grill_skipped_explicit' }. After all six topics are answered and any triggered grill branches resolved, call workflow_step(step=2) with state: { requiredTopics, grillComplete: true }.",
+      "Required-topics questionnaire with INLINE ADAPTIVE GRILL. Load get_skill('pn-cinematography-lighting') and get_skill('pn-image-creator'); add get_skill('pn-generative-video-pipelines') when video is in scope and get_skill('pn-tts') when narration or voice-over is in scope. Present these six sections ONE BY ONE via ask_question: (1) Purpose, (2) Audience-goal, (3) Visual direction, (4) Deliverable contract (format/dimensions/duration/aspect), (5) Technical-pipeline (ComfyUI / closed API / hybrid; checkpoints; VAEs; seeds; dtype; VRAM), (6) Licensing-policy (commercial use, realistic-person/celebrity/minor risk). After EACH answer, apply the GRILL TRIGGER RULES verbatim — fire get_skill('pn-grill') inline on that branch when ANY of: (a) blank; (b) answer length < 10 characters; (c) single-word value for visual_direction or purpose; (d) the answer contradicts a previously answered topic. ALSO: when state.grillTopics === true, force grill on every topic regardless of answer quality; when state.grillTopics === false (explicitly set), skip grill even on weak answers and emit gate_log_append { outcome: 'grill_skipped_explicit' }. After all six topics are answered and any triggered grill branches resolved, call workflow_step(step=2) with state: { requiredTopics, grillComplete: true }.",
     gate: "human",
     nextStep: 2,
     requiredFromState: ["request"],

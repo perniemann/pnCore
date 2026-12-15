@@ -7,6 +7,8 @@ export declare function handleHarnessScaffold(args: ShapeArgs<typeof harnessScaf
 export declare function handleListWorkflowTypes(): Promise<import("./tool-runtime.js").ToolContentResult>;
 export declare function handleSuggestModelTier(args: ShapeArgs<typeof suggestModelTierSchema>): Promise<import("./tool-runtime.js").ToolContentResult>;
 export declare function handleListSkills(args: ShapeArgs<typeof listSkillsSchema>): Promise<import("./tool-runtime.js").ToolContentResult>;
+/** Skills removed from the catalog, with the replacement to name in the error. */
+export declare const RETIRED_SKILLS: Readonly<Record<string, string>>;
 export declare function handleGetSkill(args: ShapeArgs<typeof getSkillSchema>): Promise<import("./tool-runtime.js").ToolContentResult>;
 export declare function handleListAgents(args: ShapeArgs<typeof listAgentsSchema>): Promise<import("./tool-runtime.js").ToolContentResult>;
 export declare function handleGetAgent(args: ShapeArgs<typeof getAgentSchema>): Promise<import("./tool-runtime.js").ToolContentResult>;

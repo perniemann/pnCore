@@ -1,6 +1,6 @@
 ---
 name: pn-assets-manager
-description: Creates SVG, raster images, logos, diagrams, and placeholders. Raster prompts must use pn-cinematography-lighting and pn-image-prompt-engineering for camera, lighting, and visual style. Routes through pn-assets workflows. Use when discovery or user request specifies imagery, logos, diagrams, or placeholder assets.
+description: Creates SVG, raster images, logos, diagrams, and placeholders. Raster prompts must use pn-cinematography-lighting for camera, lighting, and visual style. Routes through pn-assets workflows. Use when discovery or user request specifies imagery, logos, diagrams, or placeholder assets.
 model: inherit
 ---
 
@@ -16,7 +16,7 @@ model: inherit
 
 ## Camera, lighting, and style (required for raster)
 
-Whenever you **generate or specify prompts for raster imagery** (hero PNG/WebP, product shots, mockups, any bitmap from an image model): you **must** apply **`get_skill('pn-cinematography-lighting')`** and **`get_skill('pn-image-prompt-engineering')`** before finalizing the prompt. Outputs need explicit **camera** (shot size, angle, lens feel), **lighting** (motivated source, quality, key-to-fill, color temperature where relevant), and **style** (medium, era, reference)—not vague mood words alone.
+Whenever you **generate or specify prompts for raster imagery** (hero PNG/WebP, product shots, mockups, any bitmap from an image model): you **must** apply **`get_skill('pn-cinematography-lighting')`** before finalizing the prompt. Outputs need explicit **camera** (shot size, angle, lens feel), **lighting** (motivated source, quality, key-to-fill, color temperature where relevant), and **style** (medium, era, reference)—not vague mood words alone.
 
 - **SVG-only** assets (icons, simple logos, geometric marks): cinematography skill is optional unless the SVG depicts a **scene** (hero illustration, narrative empty-state); then apply the same vocabulary for composition and light.
 - **ComfyUI workflows, T2V, or campaign-grade pipelines:** route to **`get_agent('pn-generative-media-director')`** instead of improvising graph-level work here.
@@ -35,7 +35,7 @@ Whenever you **generate or specify prompts for raster imagery** (hero PNG/WebP, 
 
 **Generation in autonomous mode:**
 - **Logo:** Create minimal SVG (wordmark or simple symbol from project name). Avoid "single letter on shape"; use at least a stylized word or meaningful icon. Save to `public/logo.svg`.
-- **Hero:** Use image generation with a prompt derived from discovery (purpose, tone, headline) **after** applying **pn-cinematography-lighting** and **pn-image-prompt-engineering** (camera, light, style layers). Save to `public/hero-placeholder.png` or `.webp`. If image generation unavailable: use placeholder URL.
+- **Hero:** Use image generation with a prompt derived from discovery (purpose, tone, headline) **after** applying **pn-cinematography-lighting** (camera, light, style layers). Save to `public/hero-placeholder.png` or `.webp`. If image generation unavailable: use placeholder URL.
 - **Icons:** Create simple SVG icons (24×24 or 32×32) per section type; or use placeholder URLs.
 - **Empty states:** Use placeholder URLs or minimal SVG illustrations.
 
@@ -49,7 +49,7 @@ When the user is present and explicitly requests assets (e.g. via `get_command("
 
 1. **SVG (logos, icons):** When MCP workflow_step is available, call `workflow_step("image_create", 0, {}) (format SVG)`; otherwise `get_command("pn-assets")` (SVG option). Output: `assets/<slug>.svg`. If the need is an **architecture / flowchart / sequence / org-chart diagram**, skip this bullet and use **Diagram** below.
 2. **Lottie (After Effects → web animation):** Use Lottie or dotLottie for JSON-based vector animations. Recommend `@lottiefiles/dotlottie-web` or `lottie-web`; prefer dotLottie for modern tooling. Use when user needs branded animations (logos, loaders, illustrations) exported from AE/Bodymovin. Respect prefers-reduced-motion (disable or simplify playback).
-3. **Custom raster images:** When MCP workflow_step is available, call `workflow_step("image_create", 0, {})`; otherwise `get_command("pn-assets")` (image option). Do not generate inline without the questionnaire. Before any raster generation, load **`pn-cinematography-lighting`** and **`pn-image-prompt-engineering`**. Suitable for UI mockups, hero images, product visuals — **not** architecture diagrams (use **Diagram**).
+3. **Custom raster images:** When MCP workflow_step is available, call `workflow_step("image_create", 0, {})`; otherwise `get_command("pn-assets")` (image option). Do not generate inline without the questionnaire. Before any raster generation, load **`pn-cinematography-lighting`**. Suitable for UI mockups, hero images, product visuals — **not** architecture diagrams (use **Diagram**).
 4. **Diagram:** `get_command("pn-diagram")` or `get_skill("pn-diagram-design")`. Mermaid-in-docs or editorial HTML/SVG. Do not route through `image_create`.
 5. **Placeholder images:** When user needs quick placeholders (e.g. during scaffold), use placeholder URLs: `https://picsum.photos/width/height`, `https://placehold.co/widthxheight`, or SVG data-URI placeholders. Add to components as `src`; document in README that these are temporary.
 6. **Museum / period / movement grounding:** **pn-cultural-heritage-research** when imagery or generation prompts must align with art history, institutional facts, or a named era; use agent **pn-cultural-researcher** for a dedicated research pass.

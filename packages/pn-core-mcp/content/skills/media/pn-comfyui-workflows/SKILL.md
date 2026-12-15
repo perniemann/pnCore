@@ -37,6 +37,6 @@ description: "ComfyUI workflow JSON, execution graphs, seeds, model loading, con
 ## Integration
 
 - **pn-generative-media-director** — Primary agent; load this skill for graph work.
-- **pn-image-prompt-engineering** — Splitting natural language into encoder-friendly clauses.
+- **pn-cinematography-lighting** — Prompt layering: splitting natural language into encoder-friendly clauses.
 - **pn-generative-video-pipelines** — When the graph outputs video or frame sequences.
 - **pn-cinematography-lighting** — Translate shot intent into prompt and conditioning language.

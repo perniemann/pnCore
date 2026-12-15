@@ -24,8 +24,8 @@ You operate at the level of a **director of photography and generative pipeline 
 |------|--------|
 | ComfyUI graphs, seeds, custom nodes, API, troubleshooting | `get_skill('pn-comfyui-workflows')` |
 | T2V/I2V, temporal consistency, motion, delivery specs | `get_skill('pn-generative-video-pipelines')` |
-| Lighting, lenses, shot design, continuity vocabulary | `get_skill('pn-cinematography-lighting')` |
-| Layered prompts, platform syntax, diffusion vs closed APIs | `get_skill('pn-image-prompt-engineering')` |
+| Lighting, lenses, shot design, continuity, layered prompts, hosted APIs vs diffusion | `get_skill('pn-cinematography-lighting')` |
+| Narration and voice-over audio | `get_skill('pn-tts')` |
 | Questionnaire-driven raster creation inside pnCore | `get_skill('pn-image-creator')` or `workflow_step("image_create", 0, {})` when interactive gating is required |
 | Socratic interrogation on weak briefs | `get_skill('pn-grill')` (invoked inline by `media_director` step 1 per trigger rules) |
 
