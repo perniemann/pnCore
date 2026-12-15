@@ -629,6 +629,7 @@ describe("workflows contract", () => {
       const result = getWorkflowStep("media_director", 2, {
         requiredTopics: { purpose: "x", visualDirection: "y" },
         grillComplete: true,
+        ipClearance: true,
       });
       assertWorkflowStepResultShape(result);
       const r = result as WorkflowStepResult;
@@ -636,6 +637,51 @@ describe("workflows contract", () => {
       expect(r.nextStep).toBe(3);
       expect(r.instruction).toContain("docs/media/");
       expect(r.instruction).toContain("brief.md");
+    });
+
+    it("media_director step 1 asks the fixed third-party IP question", () => {
+      const r = getWorkflowStep("media_director", 1, {
+        request: "launch film",
+      }) as WorkflowStepResult;
+      expect(r.instruction).toContain("third-party characters, franchises, trademarks");
+      expect(r.instruction).toContain("ipClearance");
+    });
+
+    it("media_director step 2 refuses a missing, failed or open IP clearance", () => {
+      const base = { requiredTopics: { purpose: "x" }, grillComplete: true };
+      const missing = getWorkflowStep("media_director", 2, base);
+      expect((missing as { error: string }).error).toMatch(/ipClearance/);
+
+      const failed = getWorkflowStep("media_director", 2, { ...base, ipClearance: false });
+      expect((failed as { error: string }).error).toMatch(/ipClearance is false/);
+
+      const open = getWorkflowStep("media_director", 2, {
+        ...base,
+        ipClearance: { verdict: "revise", gate_id: "g1", confirmed_at: "2026-12-15T00:00:00Z" },
+      });
+      expect((open as { error: string }).error).toMatch(/Only "proceed" advances/);
+
+      const cleared = getWorkflowStep("media_director", 2, {
+        ...base,
+        ipClearance: { verdict: "proceed", gate_id: "g1", confirmed_at: "2026-12-15T00:00:00Z" },
+      });
+      expect(cleared).not.toHaveProperty("error");
+    });
+
+    it("media_director refuses bare-true ipClearance and reviewPassed under strict records", () => {
+      const ip = getWorkflowStep("media_director", 2, {
+        intent: "involved",
+        requiredTopics: { purpose: "x" },
+        grillComplete: true,
+        ipClearance: true,
+      });
+      expect((ip as { error: string }).error).toMatch(/ipClearance is bare true/);
+
+      const review = getWorkflowStep("media_director", 6, {
+        intent: "involved",
+        reviewPassed: true,
+      });
+      expect((review as { error: string }).error).toMatch(/reviewPassed is bare true/);
     });
 
     it("media_director step 3 requires briefPath and brief, and runs skeptic", () => {

@@ -323,16 +323,17 @@ Opt-in deep flow for generative media (campaigns, film, ComfyUI/T2V pipelines). 
 | Step | requiredFromState (to enter step) | State keys produced |
 |------|-----------------------------------|---------------------|
 | 0 | (none) | request, grillTopics? |
-| 1 | request | requiredTopics, grillComplete |
-| 2 | requiredTopics, grillComplete | briefPath, brief |
+| 1 | request | requiredTopics, grillComplete, ipClearance |
+| 2 | requiredTopics, grillComplete, ipClearance | briefPath, brief |
 | 3 | briefPath, brief | shotPlan, pipelineSpec, skepticPassed |
 | 4 | shotPlan, pipelineSpec, skepticPassed | produceComplete, outputPaths |
 | 5 | produceComplete, outputPaths | reviewPassed |
 | 6 | reviewPassed | (summary; no new keys) |
 
-**State shape (media_director):** `{ run_id?, request?, grillTopics?, requiredTopics?, grillComplete?, briefPath?, brief?, shotPlan?, pipelineSpec?, skepticPassed?, produceComplete?, outputPaths?, reviewPassed? }`
+**State shape (media_director):** `{ run_id?, request?, grillTopics?, requiredTopics?, grillComplete?, ipClearance?, briefPath?, brief?, shotPlan?, pipelineSpec?, skepticPassed?, produceComplete?, outputPaths?, reviewPassed? }`
 
 - **request:** string — deliverable kind from step 0 (stills | video | pipeline | mix) plus any free-form context.
+- **ipClearance:** gate record from `workflow_confirm` (gate_type `discovery`) answering the fixed Licensing-policy question on third-party characters, franchises, trademarks and protected designs. Step 2 refuses `false` and any record whose verdict is not `proceed`, in every mode. Under strict gate records a bare `true` is refused and the gate_id must be in the gate log; in default mode a bare `true` passes (ADR-0031).
 - **grillTopics:** `boolean | undefined` — `true` forces `pn-grill` on every required topic; `false` skips grill even on weak answers (gate_log_append outcome `grill_skipped_explicit`); omit for adaptive auto-trigger per rules below.
 - **requiredTopics:** object — six fields captured at step 1: `purpose`, `audienceGoal`, `visualDirection`, `deliverableContract`, `technicalPipeline`, `licensingPolicy`. Each may be revised by inline grill before step 1 returns.
 - **grillComplete:** `true` — set when all six topics are answered AND any triggered grill branches resolved. Step 2 will not advance without this.

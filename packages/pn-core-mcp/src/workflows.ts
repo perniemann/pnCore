@@ -15,7 +15,7 @@ import { applyTournamentDisposeVerify } from "./dispose-verify-bind.js";
 import { validateTaskResults } from "./specialist-envelopes.js";
 import type { Acceptance } from "./acceptance.js";
 import { fullDevAcceptance } from "./delivery-acceptance.js";
-import { applySkepticGateStateChecks } from "./skeptic-gate-state.js";
+import { applySkepticGateStateChecks, ipClearanceError } from "./skeptic-gate-state.js";
 import { debug } from "./debug.js";
 import { applyOrchestrationLead, type OrchestrationMode } from "./orchestration-lead.js";
 import { detectHarness, type HarnessId } from "./harness.js";
@@ -469,7 +469,7 @@ const mediaDirectorSteps: StepDef[] = [
   },
   {
     instruction:
-      "Required-topics questionnaire with INLINE ADAPTIVE GRILL. Load get_skill('pn-cinematography-lighting') and get_skill('pn-image-creator'); add get_skill('pn-generative-video-pipelines') when video is in scope and get_skill('pn-tts') when narration or voice-over is in scope. Present these six sections ONE BY ONE via ask_question: (1) Purpose, (2) Audience-goal, (3) Visual direction, (4) Deliverable contract (format/dimensions/duration/aspect), (5) Technical-pipeline (ComfyUI / closed API / hybrid; checkpoints; VAEs; seeds; dtype; VRAM), (6) Licensing-policy (commercial use, realistic-person/celebrity/minor risk). After EACH answer, apply the GRILL TRIGGER RULES verbatim — fire get_skill('pn-grill') inline on that branch when ANY of: (a) blank; (b) answer length < 10 characters; (c) single-word value for visual_direction or purpose; (d) the answer contradicts a previously answered topic. ALSO: when state.grillTopics === true, force grill on every topic regardless of answer quality; when state.grillTopics === false (explicitly set), skip grill even on weak answers and emit gate_log_append { outcome: 'grill_skipped_explicit' }. After all six topics are answered and any triggered grill branches resolved, call workflow_step(step=2) with state: { requiredTopics, grillComplete: true }.",
+      "Required-topics questionnaire with INLINE ADAPTIVE GRILL. Load get_skill('pn-cinematography-lighting') and get_skill('pn-image-creator'); add get_skill('pn-generative-video-pipelines') when video is in scope and get_skill('pn-tts') when narration or voice-over is in scope. Present these six sections ONE BY ONE via ask_question: (1) Purpose, (2) Audience-goal, (3) Visual direction, (4) Deliverable contract (format/dimensions/duration/aspect), (5) Technical-pipeline (ComfyUI / closed API / hybrid; checkpoints; VAEs; seeds; dtype; VRAM), (6) Licensing-policy (commercial use, realistic-person/celebrity/minor risk, training-data provenance). Licensing-policy ALWAYS includes this fixed question, asked verbatim and never skipped by grill rules: 'Does the subject use third-party characters, franchises, trademarks or recognizable protected designs?' If yes, the run continues only with an original design (its own name, shape and colors) or a license the person names; do not describe or recreate the protected design. Record the person's answer with workflow_confirm (gate_type 'discovery'; verdict 'proceed' only when the subject is original or licensed, otherwise 'revise'). After EACH answer, apply the GRILL TRIGGER RULES verbatim — fire get_skill('pn-grill') inline on that branch when ANY of: (a) blank; (b) answer length < 10 characters; (c) single-word value for visual_direction or purpose; (d) the answer contradicts a previously answered topic. ALSO: when state.grillTopics === true, force grill on every topic regardless of answer quality; when state.grillTopics === false (explicitly set), skip grill even on weak answers and emit gate_log_append { outcome: 'grill_skipped_explicit' }. After all six topics are answered and any triggered grill branches resolved, call workflow_step(step=2) with state: { requiredTopics, grillComplete: true, ipClearance: <gate record from workflow_confirm> }.",
     gate: "human",
     nextStep: 2,
     requiredFromState: ["request"],
@@ -481,7 +481,7 @@ const mediaDirectorSteps: StepDef[] = [
       "Synthesize requiredTopics into a creative brief. Write to docs/media/<slug>-brief.md covering: look/tone, motion grammar (for video), must-have list, never-have list, visual references, and target color space / display intent. Use get_skill('pn-documentation') for structure. Present brief for confirmation. After user confirms, call workflow_step(step=3) with state: { briefPath, brief }.",
     gate: "human",
     nextStep: 3,
-    requiredFromState: ["requiredTopics", "grillComplete"],
+    requiredFromState: ["requiredTopics", "grillComplete", "ipClearance"],
     modelTier: "premium",
     tierRationale: "Synthesize requiredTopics into a creative brief.",
   },
@@ -505,7 +505,8 @@ const mediaDirectorSteps: StepDef[] = [
   },
   {
     instruction:
-      "Human review gate. Read each output against the brief — assert physical consistency (lighting, shadows, perspective) using get_skill('pn-cinematography-lighting'). Check must-have / never-have list. Optional: one reroll if specific gaps; if reroll, regenerate that shot/segment only with seed change documented. Present review summary. After user confirms, call workflow_step(step=6) with state: { reviewPassed: true }.",
+      "Human review gate. Read each output against the brief — assert physical consistency (lighting, shadows, perspective) using get_skill('pn-cinematography-lighting'). Check must-have / never-have list. Optional: one reroll if specific gaps; if reroll, regenerate that shot/segment only with seed change documented. Present review summary. After user confirms, call workflow_step(step=6) with state: { reviewPassed }." +
+      GATE_STATE_FROM_CONFIRM,
     gate: "human",
     nextStep: 6,
     requiredFromState: ["produceComplete", "outputPaths"],
@@ -1535,6 +1536,9 @@ export function getWorkflowStep(
       return { error: envelopeCheck.error };
     }
   }
+
+  const ipError = ipClearanceError(step, state, def.requiredFromState);
+  if (ipError) return { error: ipError };
 
   const skepticGateCheck = applySkepticGateStateChecks(step, state, def.requiredFromState);
   if (skepticGateCheck?.error) {

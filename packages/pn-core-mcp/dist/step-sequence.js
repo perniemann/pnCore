@@ -5,7 +5,7 @@
  */
 import { existsSync } from "fs";
 import { readFileTail } from "./file-tail.js";
-import { isSkepticGateRecord, strictGateRecordsRequired } from "./skeptic-gate-state.js";
+import { GATE_RECORD_KEYS, isSkepticGateRecord, strictGateRecordsRequired, } from "./skeptic-gate-state.js";
 const SCAN_BYTES = 786_432;
 /** Every step the run log recorded for `runId`, in file order. */
 export function readServedSteps(logAbsPath, runId) {
@@ -89,7 +89,6 @@ export function readGateVerdicts(gateLogAbsPath) {
     }
     return out;
 }
-const GATE_RECORD_KEYS = ["skepticPassed", "skepticOutputPassed", "reviewComplete"];
 /**
  * Under strict gate records, every gate record in state must name a gate_id that
  * workflow_confirm logged, with the same verdict. A record the model wrote itself has no entry.

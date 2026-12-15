@@ -1,6 +1,17 @@
 import { strictSkepticGatesEnabled } from "./features.js";
 
-const GATE_RECORD_KEYS = ["skepticPassed", "skepticOutputPassed", "reviewComplete"] as const;
+/**
+ * State keys that a human gate sets. Under strict gate records each must be a structured record
+ * from workflow_confirm, and step-sequence checks its gate_id against the gate log. One list for
+ * both checks.
+ */
+export const GATE_RECORD_KEYS = [
+  "skepticPassed",
+  "skepticOutputPassed",
+  "reviewComplete",
+  "reviewPassed",
+  "ipClearance",
+] as const;
 
 export type SkepticGateRecord = {
   verdict: string;
@@ -45,11 +56,7 @@ export function applySkepticGateStateChecks(
       return { error: `Step ${step} blocked: ${msg}` };
     }
 
-    if (
-      (key === "reviewComplete" || key === "skepticPassed" || key === "skepticOutputPassed") &&
-      val !== false &&
-      !isSkepticGateRecord(val)
-    ) {
+    if (val !== false && !isSkepticGateRecord(val)) {
       const msg = `[strictSkepticGates] ${key} must be a structured gate record from workflow_confirm, not a bare flag.`;
       return { error: `Step ${step} blocked: ${msg}` };
     }
@@ -81,4 +88,26 @@ export function noGoTicketRequired(state: Record<string, unknown>): boolean {
     const val = state[key];
     return isSkepticGateRecord(val) && val.go_no_go === "no_go";
   });
+}
+
+/**
+ * media_director IP and likeness gate (ADR-0031). Runs in every mode, not only under strict
+ * records: a failed or open clearance never advances. A record must carry verdict "proceed",
+ * which the human gives only after the subject is original or licensed. A bare `true` still
+ * passes in default mode; strict records require a workflow_confirm record (see above).
+ */
+export function ipClearanceError(
+  step: number,
+  state: Record<string, unknown>,
+  requiredFromState: string[]
+): string | undefined {
+  if (!requiredFromState.includes("ipClearance")) return undefined;
+  const val = state.ipClearance;
+  if (val === false) {
+    return `Step ${step} blocked: ipClearance is false. The subject uses third-party characters, franchises or trademarks. Replace it with an original design and ask the licensing question again, or stop the run.`;
+  }
+  if (isSkepticGateRecord(val) && val.verdict !== "proceed") {
+    return `Step ${step} blocked: ipClearance.verdict is "${val.verdict}". Only "proceed" advances, after the person confirms the subject is original or licensed.`;
+  }
+  return undefined;
 }
