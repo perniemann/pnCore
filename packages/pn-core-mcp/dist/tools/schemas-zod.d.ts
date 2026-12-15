@@ -203,8 +203,8 @@ export declare const reportUsageSchema: {
         long_horizon: "long_horizon";
     }>>;
     readonly observedBy: z.ZodOptional<z.ZodEnum<{
-        agent_claim: "agent_claim";
         unavailable: "unavailable";
+        agent_claim: "agent_claim";
     }>>;
 };
 export declare const workflowHandoffAppendSchema: {
@@ -354,12 +354,12 @@ export declare const workflowRunQuerySchema: {
     readonly run_id: z.ZodString;
     readonly kinds: z.ZodOptional<z.ZodArray<z.ZodEnum<{
         step: "step";
+        preflight: "preflight";
+        verify: "verify";
+        acceptance: "acceptance";
         usage: "usage";
         handoff: "handoff";
         gate: "gate";
-        acceptance: "acceptance";
-        verify: "verify";
-        preflight: "preflight";
         load: "load";
     }>>>;
     readonly limit: z.ZodOptional<z.ZodNumber>;
