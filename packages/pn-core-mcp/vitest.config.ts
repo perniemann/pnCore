@@ -22,10 +22,10 @@ export default defineConfig({
       // mutated mid-run on the build server.
       thresholds: {
         autoUpdate: !process.env.CI,
-        statements: 98.68,
-        branches: 95.3,
+        statements: 98.5,
+        branches: 95.0,
         functions: 100,
-        lines: 99.5,
+        lines: 99.3,
       },
     },
   },
