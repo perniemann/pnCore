@@ -12,7 +12,8 @@ import {
   pnGuideLiveHeadlines,
   checkPnGuideLiveCounts,
   checkMaintainedDocs,
-  parseReadmeCatalog,
+  parseMcpToolRows,
+  checkMcpToolTable,
   collectInventory,
   countTools,
   runCheck,
@@ -39,20 +40,18 @@ test("checkPnGuideLiveCounts fails when headlines are stale", () => {
   assert.ok(!missing.includes("**18** palette-hidden"));
 });
 
-test("parseReadmeCatalog reads the Catalog line", () => {
-  const parsed = parseReadmeCatalog(
-    "**Catalog:** 171 skills, 9 public agents + 6 internal orchestration agents, 31 visible slash palette files (30 under **`pn`** submenu + **`/pn`** stub) + 18 palette-hidden surgical commands (49 command files total), 29 MCP tools, 16 workflow types, plus `pn-core://` resources and prompts."
-  );
-  assert.deepEqual(parsed, {
-    skills: 171,
-    agents: 9,
-    internalAgents: 6,
-    visible: 31,
-    hidden: 18,
-    commands: 49,
-    tools: 29,
-    workflows: 16,
-  });
+test("parseMcpToolRows reads bold tool names from table rows only", () => {
+  const text =
+    "| **health** | read | x |\n| **list_skills** | read | y |\nprose **report_usage** here\n";
+  assert.deepEqual(parseMcpToolRows(text), ["health", "list_skills"]);
+});
+
+test("checkMcpToolTable flags missing and retired rows", () => {
+  const text = "| **health** | read | x |\n| **workflow_usage_totals** | read | y |\n";
+  const out = checkMcpToolTable(["health", "workflow_step"], text);
+  assert.equal(out.length, 2);
+  assert.match(out[0], /no row for `workflow_step`/);
+  assert.match(out[1], /unregistered tool `workflow_usage_totals`/);
 });
 
 test("countTools and the agent counts match the live repo", () => {
@@ -76,5 +75,5 @@ test("check-doc-inventory CLI exits 0", () => {
     encoding: "utf8",
   });
   assert.equal(r.status, 0, r.stderr || r.stdout);
-  assert.match(r.stdout, /pn-guide and maintained docs match/);
+  assert.match(r.stdout, /pn-guide, maintained docs and MCP tools table match/);
 });
