@@ -33,7 +33,7 @@
     "test": "npm run test --prefix packages/pn-core-mcp",
     "test:coverage": "npm run test:coverage --prefix packages/pn-core-mcp",
     "test:scripts": "node --test scripts/__tests__/*.test.mjs",
-    "test:full": "npm run lint && npm run sync:content && npm run build:mcp && npm run test:coverage && npm run test:scripts && npm run smoke:npx-mcp && npm run validate",
+    "test:full": "npm run lint && node scripts/sync-docs.mjs --check && npm run sync:content && npm run build:mcp && npm run test:coverage && npm run test:scripts && npm run smoke:npx-mcp && npm run validate",
     "build:mcp": "npm install --prefix packages/pn-core-mcp --include=dev && npm run build --prefix packages/pn-core-mcp",
     "sync:content": "node scripts/sync-content-to-plugin.mjs && node scripts/sync-docs.mjs",
     "sync:docs": "node scripts/sync-docs.mjs",

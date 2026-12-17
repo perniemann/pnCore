@@ -47,10 +47,10 @@ jobs:
           PR_HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || '' }}
         run: npm run test:full
 
-      - name: Fail if plugin or generated README blocks are out of sync
+      - name: Fail if plugin is out of sync
         run: |
-          git diff --exit-code plugins/pnCore README.md || (
-            echo "::error::plugins/pnCore/ or README.md generated blocks are out of sync. Run: npm run sync:content && commit the changes."
+          git diff --exit-code plugins/pnCore || (
+            echo "::error::plugins/pnCore/ is out of sync with packages/pn-core-mcp/content/. Run: npm run sync:content && commit the changes."
             exit 1
           )
 

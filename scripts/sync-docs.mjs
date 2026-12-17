@@ -11,7 +11,7 @@
  * Usage: node scripts/sync-docs.mjs          rewrite blocks in place
  *        node scripts/sync-docs.mjs --check  exit 1 when a block is stale
  *
- * Runs inside `npm run sync:content`; CI fails on an uncommitted diff.
+ * `npm run sync:content` runs it. `test:full` runs --check first, so CI fails on stale blocks.
  */
 import { readFileSync, writeFileSync } from "fs";
 import { join, dirname } from "path";

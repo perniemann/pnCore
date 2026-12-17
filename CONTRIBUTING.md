@@ -5,7 +5,7 @@
 - **Canonical content:** `packages/pn-core-mcp/content/` (skills, commands, rules, reference). **Do not** edit the copies under `plugins/pnCore/` by hand; run `npm run sync:content` after changing canonical content.
 - **MCP server:** `packages/pn-core-mcp/`
 - **Cursor plugin:** `plugins/pnCore/` (generated/synced from content)
-- **Generated README blocks:** text between `<!-- pn:generated:<name> -->` markers is rendered from the repo by `scripts/sync-docs.mjs`. Do not edit it by hand; `npm run sync:content` regenerates it and CI fails on an uncommitted diff. Judgment prose stays outside the markers.
+- **Generated README blocks:** text between `<!-- pn:generated:<name> -->` markers is rendered from the repo by `scripts/sync-docs.mjs`. Do not edit it by hand; `npm run sync:content` regenerates it, and `test:full` fails on stale blocks before it regenerates them. Judgment prose stays outside the markers.
 
 ## Setup
 
