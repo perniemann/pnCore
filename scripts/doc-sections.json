@@ -1,0 +1,44 @@
+{
+  "$comment": "Hand-written doc sections and the source paths they describe. A PR that changes a source must change the section or bump its <!-- pn:reviewed YYYY-MM-DD --> stamp. Directory prefixes end in '/'; files are exact. Checked by scripts/validate-doc-sections.mjs.",
+  "maxAgeDays": 90,
+  "dashboardMaxAgeDays": 30,
+  "sections": [
+    {
+      "id": "readme-install",
+      "doc": "README.md",
+      "heading": "Install",
+      "sources": ["scripts/install-to-project.mjs", "scripts/mcp-install-config.mjs"]
+    },
+    {
+      "id": "readme-workflows",
+      "doc": "README.md",
+      "heading": "Workflows",
+      "sources": ["packages/pn-core-mcp/src/workflows.ts", "packages/pn-core-mcp/content/commands/pn/"]
+    },
+    {
+      "id": "readme-what-changes",
+      "doc": "README.md",
+      "heading": "What changes",
+      "sources": ["packages/pn-core-mcp/src/harness.ts", "packages/pn-core-mcp/src/model-tiers.ts"]
+    },
+    {
+      "id": "readme-honest-edges",
+      "doc": "README.md",
+      "heading": "Honest edges",
+      "sources": [
+        "packages/pn-core-mcp/content/config/stacks.json",
+        "packages/pn-core-mcp/content/config/features.json",
+        "packages/pn-core-mcp/src/harness.ts"
+      ]
+    },
+    {
+      "id": "mcp-readme-tools",
+      "doc": "packages/pn-core-mcp/README.md",
+      "heading": "Tools",
+      "sources": [
+        "packages/pn-core-mcp/src/tools/registry.ts",
+        "packages/pn-core-mcp/src/tools/schemas-zod.ts"
+      ]
+    }
+  ]
+}

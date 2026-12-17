@@ -17,6 +17,7 @@
 
 - Run `npm run format` if Prettier flags issues, then `npm run validate` (format check + plugin/workflow validators).
 - For content changes: edit `packages/pn-core-mcp/content/` only, then `npm run sync:content` so the plugin stays in sync.
+- Reviewed doc sections: `scripts/doc-sections.json` maps hand-written README sections to the source paths they describe. When your diff changes one of those sources, update the section, or bump its `<!-- pn:reviewed YYYY-MM-DD -->` stamp to today if the text still holds. `pn-gates` fails otherwise, because a section nobody re-read is how a README goes stale. `npm run check:doc-sections` runs the gate locally; `npm run report:doc-staleness` lists stamps older than 90 days and a dashboard snapshot older than 30.
 
 ## Resource lifecycle (publish, assess, rollback)
 
@@ -57,6 +58,8 @@ From repo root (Node 22+):
 | `npm run build:mcp` | Compile `packages/pn-core-mcp` |
 | `npm run sync:content` | Sync canonical `content/` → `plugins/pnCore/`, then regenerate README blocks |
 | `npm run sync:docs` | Regenerate README blocks only (`--check` fails on stale blocks) |
+| `npm run check:doc-sections` | Reviewed-section gate (also runs in `pn-gates`) |
+| `npm run report:doc-staleness` | List section stamps and the dashboard snapshot past their age limit |
 | `npm run validate` | Format check + plugin/workflow/skill validators |
 | `npm run test:full` | CI parity: lint, sync, build, coverage, script tests, npx smoke, validate |
 | `npm run mcp-config:portable` | Contributor convenience: write npx git entry to `~/.cursor/mcp.json` |

@@ -108,6 +108,8 @@ Skills, agents, rules, config, docs, reference, and hooks in this package live i
 
 ## Tools
 
+<!-- pn:reviewed 2026-12-17 -->
+
 | Tool | Risk | Description |
 |------|------|-------------|
 | **health** | read | Health check: status, version, **`calendarDateUtc`** / **`timestampUtc`** (UTC), capabilities. |

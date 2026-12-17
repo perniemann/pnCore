@@ -5,8 +5,9 @@
  *   <!-- pn:generated:<name> -->  ...  <!-- /pn:generated:<name> -->
  *
  * Blocks:
- *   catalog        README.md   skill, agent, command, tool and workflow counts
- *   engine-extras  README.md   workflow types with no row in the Workflows table
+ *   catalog             README.md                  skill, agent, command, tool and workflow counts
+ *   engine-extras       README.md                  workflow types with no row in the Workflows table
+ *   dashboard-snapshot  docs/dashboard/README.md   date of the inline snapshot in index.html
  *
  * Usage: node scripts/sync-docs.mjs          rewrite blocks in place
  *        node scripts/sync-docs.mjs --check  exit 1 when a block is stale
@@ -17,6 +18,7 @@ import { readFileSync, writeFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath, pathToFileURL } from "url";
 import { collectInventory, listWorkflowTypes } from "./check-doc-inventory.mjs";
+import { readDashboardSnapshotDate } from "./doc-sections-lib.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const defaultRepoRoot = join(__dirname, "..");
@@ -51,6 +53,10 @@ export function renderEngineExtras(types, tableRows) {
   return `${lead}Full table and aliases: \`list_workflow_types\`.`;
 }
 
+export function renderDashboardSnapshot(date) {
+  return `**Last static snapshot: ${date}.** Live mode shows current numbers; the static page shows this date.`;
+}
+
 function blockPattern(name) {
   return new RegExp(
     `(<!-- pn:generated:${name} -->\\n)[\\s\\S]*?(\\n<!-- /pn:generated:${name} -->)`
@@ -68,22 +74,38 @@ export function applyBlocks(text, blocks, relPath) {
   return out;
 }
 
-export function syncDocs(repoRoot = defaultRepoRoot, { check = false } = {}) {
+/** Files with generated blocks, and how to render each block from the repo. */
+function targets(repoRoot) {
   const inv = collectInventory(repoRoot);
   const types = listWorkflowTypes(repoRoot);
-  const rel = "README.md";
-  const path = join(repoRoot, rel);
-  const before = readFileSync(path, "utf8");
-  const after = applyBlocks(
-    before,
+  const html = readFileSync(join(repoRoot, "docs/dashboard/index.html"), "utf8");
+  return [
     {
-      catalog: renderCatalog(inv),
-      "engine-extras": renderEngineExtras(types, parseWorkflowTableRows(before)),
+      rel: "README.md",
+      blocks: (text) => ({
+        catalog: renderCatalog(inv),
+        "engine-extras": renderEngineExtras(types, parseWorkflowTableRows(text)),
+      }),
     },
-    rel
-  );
-  const stale = before === after ? [] : [rel];
-  if (stale.length && !check) writeFileSync(path, after, "utf8");
+    {
+      rel: "docs/dashboard/README.md",
+      blocks: () => ({
+        "dashboard-snapshot": renderDashboardSnapshot(readDashboardSnapshotDate(html)),
+      }),
+    },
+  ];
+}
+
+export function syncDocs(repoRoot = defaultRepoRoot, { check = false } = {}) {
+  const stale = [];
+  for (const { rel, blocks } of targets(repoRoot)) {
+    const path = join(repoRoot, rel);
+    const before = readFileSync(path, "utf8");
+    const after = applyBlocks(before, blocks(before), rel);
+    if (before === after) continue;
+    stale.push(rel);
+    if (!check) writeFileSync(path, after, "utf8");
+  }
   return { stale };
 }
 
