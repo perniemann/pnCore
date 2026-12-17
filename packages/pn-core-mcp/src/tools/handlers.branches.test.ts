@@ -327,6 +327,144 @@ describe("workflow_step", () => {
   });
 });
 
+describe("workflow_step: engine-owned gate inputs (ADR-0033)", () => {
+  const writeRunLog = (entries: Array<Record<string, unknown>>) => {
+    mkdirSync(join(ws, ".pncore"), { recursive: true });
+    writeFileSync(
+      join(ws, ".pncore", "workflow-runs.jsonl"),
+      entries.map((e) => JSON.stringify(e)).join("\n") + "\n"
+    );
+  };
+  const served = (runId: string, workflowType: string, step: number, nextStep: number) => ({
+    ts: new Date().toISOString(),
+    runId,
+    workflowType,
+    step,
+    nextStep,
+    done: false,
+  });
+
+  it("counts loop-backs from the run log and consumes one ticket per extra cycle", async () => {
+    await load({ PNCORE_APPROVAL_TOKEN: "t" });
+    writeRunLog([
+      served("L1", "design", 3, 4),
+      served("L1", "design", 4, 3),
+      served("L1", "design", 3, 4),
+      served("L1", "design", 4, 3),
+      served("L1", "design", 3, 4),
+    ]);
+    const state = {
+      run_id: "L1",
+      buildComplete: true,
+      skepticOutputPassed: false,
+      skepticOutputVerdict: "still failing",
+      iterationCount: 0,
+      iterationCapApproved: true,
+    };
+    const capped = await h.handleWorkflowStep({ workflowType: "design", step: 4, state });
+    expect(code(capped)).toBe("APPROVAL_REQUIRED");
+    expect(body(capped).error).toMatch(/iterationCount: 2/);
+
+    const ticket = body(
+      await h.handleApprovalCheckpoint({
+        approval_token: "t",
+        action_label: "one more cycle",
+        workflow_type: "design",
+        workflow_step: 4,
+        run_id: "L1",
+      })
+    ).pncoreHumanGateTicket as string;
+    const withTicket = { ...state, pncoreHumanGateTicket: ticket };
+    const ok = await h.handleWorkflowStep({ workflowType: "design", step: 4, state: withTicket });
+    expect(ok.isError).toBeFalsy();
+    expect(body(ok).nextStep).toBe(3);
+
+    const reused = await h.handleWorkflowStep({
+      workflowType: "design",
+      step: 4,
+      state: withTicket,
+    });
+    expect(code(reused)).toBe("INVALID_STATE");
+    expect(body(reused).error).toMatch(/already consumed/);
+  });
+
+  it("refuses a step that drops the latched involved intent", async () => {
+    writeRunLog([{ ...served("I1", "design", 1, 2), intent: "involved" }]);
+    const r = await h.handleWorkflowStep({
+      workflowType: "design",
+      step: 2,
+      state: { run_id: "I1", plan: "p", skepticPassed: true, skepticVerdict: "go" },
+    });
+    expect(code(r)).toBe("INVALID_STATE");
+    expect(body(r).error).toMatch(/latches strict gate records/);
+  });
+
+  it("logs intent and gate record ids on the served entry", async () => {
+    await h.handleWorkflowStep({
+      workflowType: "design",
+      step: 0,
+      state: { run_id: "G1", intent: "full_auto" },
+    });
+    const last = JSON.parse(
+      readFileSync(join(ws, ".pncore", "workflow-runs.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .at(-1)!
+    );
+    expect(last.intent).toBe("full_auto");
+  });
+
+  it("binds probeResult to a served probe phase and measures its minutes", async () => {
+    const state = {
+      run_id: "P1",
+      plan: "p",
+      skepticPassed: true,
+      probe: true,
+      probeResult: { verdict: "go", target: "t", stopRule: "s", minutes: 1, evidence: "e" },
+    };
+    writeRunLog([served("P1", "full_dev", 2, 3)]);
+    const unserved = await h.handleWorkflowStep({ workflowType: "full_dev", step: 3, state });
+    expect(code(unserved)).toBe("INVALID_STATE");
+    expect(body(unserved).error).toMatch(/without a served probe phase/);
+
+    writeRunLog([
+      served("P1", "full_dev", 2, 3),
+      {
+        ...served("P1", "full_dev", 3, 3),
+        workflowPhase: "probe",
+        ts: new Date(Date.now() - 40 * 60_000).toISOString(),
+      },
+    ]);
+    const late = await h.handleWorkflowStep({ workflowType: "full_dev", step: 3, state });
+    expect(code(late)).toBe("INVALID_STATE");
+    expect(body(late).error).toMatch(/over the 15-minute budget/);
+  });
+
+  it("workflow_confirm under strict records needs run_id, workflowType, step and verdict", async () => {
+    await load({ PNCORE_STRICT_SKEPTIC_GATES: "true" });
+    const base = { question: "Proceed?", options: ["proceed", "revise"] };
+    expect(code(await h.handleWorkflowConfirm(base))).toBe("INVALID_GATE");
+    const r = body(
+      await h.handleWorkflowConfirm({
+        ...base,
+        gate_type: "skeptic",
+        verdict: "proceed",
+        run_id: "S1",
+        workflowType: "design",
+        step: 1,
+      })
+    );
+    expect(r.run_id).toBe("S1");
+    const logged = JSON.parse(
+      readFileSync(join(ws, ".pncore", "gate-log.jsonl"), "utf8")
+        .trim()
+        .split("\n")
+        .at(-1)!
+    );
+    expect(logged).toMatchObject({ run_id: "S1", workflow_type: "design", step: 1 });
+  });
+});
+
 describe("report_usage, handoff and gate logs", () => {
   it("validates observedBy, writes to a path, and maps traversal and IO errors", async () => {
     expect(

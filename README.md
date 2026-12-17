@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.30.0
+# pnCore v0.31.0
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -24,7 +24,7 @@ It runs named workflows through a deterministic `workflow_step` engine: discover
 
 A single chat can plan a feature, write the code, and tell you it's done, but there's no checkpoint in between. If it goes sideways on step three, you're rereading the whole transcript to find out where. Asking it to redo one part usually means starting the conversation over, and whatever context got it that far is gone.
 
-pnCore moves that step list out of the chat. `workflow_step(type, index, state)` runs one step at a time (discovery, plan, build, review) and hands back the next instruction. The engine serves only the step it pointed to, so a run cannot skip ahead, and a failed gate never advances. How much the gates prove depends on the mode: with `involved` intent a gate record must come from `workflow_confirm`, with `disposeVerify` a verify result must come from `workflow_verify`, and in `full auto` a passed gate is a state key the model sets. If you get disconnected, `workflow_state_save` and `workflow_state_load` pick the run back up where it left off.
+pnCore moves that step list out of the chat. `workflow_step(type, index, state)` runs one step at a time (discovery, plan, build, review) and hands back the next instruction. The engine serves only the step it pointed to, so a run cannot skip ahead, and a failed gate never advances. How much the gates prove depends on the mode: with `involved` intent a gate record must come from `workflow_confirm`, bound to the run and step that asked it, with `disposeVerify` a verify result must come from `workflow_verify`, and in `full auto` a passed gate is a state key the model sets. Retry caps count the loops the engine served, and each extra loop costs one `approval_checkpoint` ticket. If you get disconnected, `workflow_state_save` and `workflow_state_load` pick the run back up where it left off.
 
 ---
 
@@ -243,6 +243,7 @@ Load before a build session: `pn-core://reference/best-practices.md`, `pn-core:/
 | Unreal, Godot | `engine_feature` drives the editor through a third-party MCP server you install; tool coverage varies by server | Run the `pn-engine-mcp` comparison at step 0 and verify the tool list before planning |
 | Mobile, visionOS, WebXR | Specialist agents exist but are not auto-routed | Invoke `pn-mobile-builder`, `pn-visionos-engineer` or `pn-webxr-developer` directly |
 | Generative media | `media_director` pins the pipeline and gates the brief, the plan and the output on a person's approval. It does not check delivered files, render film, compose scores or run GPU infrastructure | Use it for stills and short generated video. Run film, VFX and audio post in a studio pipeline |
+| Run log off (`PNCORE_RUN_LOG=""`) | Step sequencing, the intent latch, probe timing and engine loop counts switch off; retry caps fall back to a counter in state | Keep the default run log on |
 | Vue, Svelte, Angular, Unity | Limited support | Prefer React, Astro, Next, vanilla web, Node, Three.js / Babylon, n8n |
 
 **Best fit:** teams building with Cursor, Claude Code, Codex, or Pi on React, Astro, Next.js, vanilla web, Node backends, Three.js / Babylon / gamedev, and n8n. Inventory: [docs/plugin-reference.md](docs/plugin-reference.md).

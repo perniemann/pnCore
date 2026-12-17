@@ -2,9 +2,9 @@ import { appendFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { reservedTrailError } from "../trail-guard.js";
 import { dirname, join } from "path";
 import { noGoTicketRequired } from "../skeptic-gate-state.js";
-import { gateRecordProvenanceError, readGateVerdicts, readServedSteps, stepSequenceError, } from "../step-sequence.js";
+import { gateRecordIds, gateRecordProvenanceError, intentLatchError, probeBinding, readGateEntries, readServedSteps, servedLoopBacks, stepSequenceError, } from "../step-sequence.js";
 import { listSkills, getSkill, listAgents, listInternalAgents, getAgent, listCommands, getCommand, listRules, getRule, } from "../content.js";
-import { getWorkflowStep, modelHarness, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
+import { getWorkflowStep, isCapReached, modelHarness, PROBE_STEPS, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
 import { resolveRoleTier } from "../model-tiers.js";
 import { loadPaperclipConfig, resolvePaperclipIssueId, parsePaperclipResponse, } from "../paperclip.js";
 import { evaluateApprovalCheckpoint } from "../approval-checkpoint.js";
@@ -14,7 +14,7 @@ import { parseRunLog, runLogStateEnabled, snapshotStateForLog } from "../traject
 import { agentsMdCapBytes, packProjectContext } from "../context-budget.js";
 import { beginStepSpan, buildRunTimeline, readTrail, roundMs, trailPaths, } from "../run-spans.js";
 import { truncateResourceBody } from "../resource-truncate.js";
-import { disposeVerifyAllowArgvEnabled, disposeVerifyEnabled, loadFeatures } from "../features.js";
+import { disposeVerifyAllowArgvEnabled, disposeVerifyEnabled, loadFeatures, strictSkepticGatesEnabled, } from "../features.js";
 import { resolveCatalogArgv } from "../verify-catalog.js";
 import { VerifyPolicyError, assertSafeArgv, resolveSandboxBackend, sandboxLabel, spawnFailureResult, spawnVerify, } from "../verify-sandbox.js";
 import { appendRunEvent, classifyVerify, newAttestationId, readRunEvents, } from "../verify-attest.js";
@@ -301,40 +301,94 @@ export async function handleGetRule(args) {
 }
 export async function handleWorkflowStep(args) {
     const { workflowType, step, state } = args;
-    const { state: st } = splitState((state ?? {}));
+    const { state: splitSt } = splitState((state ?? {}));
+    let st = { ...splitSt };
     const runId = resolveWorkflowRunId(st);
     const engineStart = performance.now();
-    const result = getWorkflowStep(workflowType, step, st);
-    if ("error" in result)
-        return mcpError("INVALID_STATE", result.error, { workflowType, step });
     // ADR-0025: the engine decides the next step. Only steps served or pointed to for this run
-    // are reachable, and strict gate records must come from workflow_confirm.
+    // are reachable. ADR-0033: the run log also latches intent, binds the probe phase and counts
+    // loop-backs, so none of them depend on a value the model writes into state.
     const runLogRel = process.env.PNCORE_RUN_LOG ?? ".pncore/workflow-runs.jsonl";
+    const explicitRunId = typeof st.run_id === "string" && st.run_id.trim() !== "" ? st.run_id.trim() : undefined;
+    let served = [];
+    let runLogOn = false;
     if (runLogRel) {
         const runLogSafe = resolveSafePath(runLogRel);
         if (!("error" in runLogSafe)) {
-            const explicitRunId = typeof st.run_id === "string" && st.run_id.trim() !== "" ? st.run_id.trim() : undefined;
+            runLogOn = true;
+            served = explicitRunId ? readServedSteps(runLogSafe.resolved, explicitRunId) : [];
             const sequenceError = stepSequenceError({
                 workflowType,
                 step,
                 state: st,
                 explicitRunId,
-                served: explicitRunId ? readServedSteps(runLogSafe.resolved, explicitRunId) : [],
+                served,
             });
             if (sequenceError)
                 return mcpError("INVALID_STATE", sequenceError, { workflowType, step });
+            const latchError = intentLatchError(st, served, step);
+            if (latchError)
+                return mcpError("INVALID_STATE", latchError, { workflowType, step });
+            const resolvedType = workflowType === "engine_feature" && (st.engine === "unreal" || st.engine === "godot")
+                ? `${st.engine}_feature`
+                : workflowType;
+            const probe = probeBinding({
+                workflowType,
+                step,
+                probeStep: PROBE_STEPS[resolvedType]?.step,
+                state: st,
+                served,
+            });
+            if (probe && "error" in probe) {
+                return mcpError("INVALID_STATE", probe.error, { workflowType, step });
+            }
+            if (probe && "minutes" in probe && st.probeResult && typeof st.probeResult === "object") {
+                // The server's measurement decides, not the minutes the model typed.
+                st = { ...st, probeResult: { ...st.probeResult, minutes: probe.minutes } };
+            }
         }
     }
+    const engineFacts = runLogOn ? { loopCount: servedLoopBacks(served, workflowType, step) } : {};
+    let result = getWorkflowStep(workflowType, step, st, engineFacts);
+    let ticketConsumed = false;
+    if (isCapReached(result)) {
+        // Loop cap (ADR-0033): one consumed approval_checkpoint ticket per extra cycle.
+        const ticketsSafe = resolveSafePath(defaultHumanGateTicketsPath);
+        if ("error" in ticketsSafe) {
+            return mcpError("PATH_TRAVERSAL", ticketsSafe.error, { path: defaultHumanGateTicketsPath });
+        }
+        const ticket = typeof st.pncoreHumanGateTicket === "string" ? st.pncoreHumanGateTicket : undefined;
+        if (ticket === undefined || ticket === "") {
+            return mcpError("APPROVAL_REQUIRED", result.error, { workflowType, step });
+        }
+        const dir = dirname(ticketsSafe.resolved);
+        if (!existsSync(dir))
+            mkdirSync(dir, { recursive: true });
+        const consume = validateAndConsumeHumanGateTicket(ticketsSafe.resolved, workflowType, step, ticket, runId);
+        if (!consume.ok) {
+            return mcpError(consume.code, `${result.error} ${consume.reason}`, { workflowType, step });
+        }
+        ticketConsumed = true;
+        result = getWorkflowStep(workflowType, step, st, { ...engineFacts, capApproved: true });
+    }
+    if ("error" in result)
+        return mcpError("INVALID_STATE", result.error, { workflowType, step });
+    // Strict gate records must come from workflow_confirm, bound to this run, workflow and step.
     const gateLogSafe = resolveSafePath(defaultGateLogPath);
     if (!("error" in gateLogSafe)) {
-        const provenanceError = gateRecordProvenanceError(st, readGateVerdicts(gateLogSafe.resolved));
+        const provenanceError = gateRecordProvenanceError(st, readGateEntries(gateLogSafe.resolved), {
+            workflowType,
+            step,
+            runId: explicitRunId,
+            served,
+        });
         if (provenanceError) {
             return mcpError("INVALID_GATE", provenanceError, { workflowType, step });
         }
     }
     const humanGateEnforced = result.gate === "human" &&
         workflowRequiresHumanGateApproval(requiredHumanGateWorkflows, workflowType);
-    if (humanGateEnforced || noGoTicketRequired(st)) {
+    if (!ticketConsumed && (humanGateEnforced || noGoTicketRequired(st))) {
         const ticketsSafe = resolveSafePath(defaultHumanGateTicketsPath);
         if ("error" in ticketsSafe) {
             return mcpError("PATH_TRAVERSAL", ticketsSafe.error, { path: defaultHumanGateTicketsPath });
@@ -354,6 +408,11 @@ export async function handleWorkflowStep(args) {
         }
     }
     const engineMs = roundMs(performance.now() - engineStart);
+    const gateRecords = gateRecordIds(st);
+    const pr = st.probeResult;
+    const probeLog = pr && typeof pr === "object" && (pr.verdict === "go" || pr.verdict === "stop")
+        ? { verdict: pr.verdict, target: pr.target, minutes: pr.minutes }
+        : undefined;
     const logPath = process.env.PNCORE_RUN_LOG ?? ".pncore/workflow-runs.jsonl";
     const span = beginStepSpan(runId, { logPath: logPath || undefined });
     if (logPath) {
@@ -380,6 +439,9 @@ export async function handleWorkflowStep(args) {
                         ? { taskIds: result.tasks.map((t) => t.id) }
                         : {}),
                     stateKeys: Object.keys(st).filter((k) => st[k] != null),
+                    ...(typeof st.intent === "string" ? { intent: st.intent } : {}),
+                    ...(Object.keys(gateRecords).length > 0 ? { gateRecords } : {}),
+                    ...(probeLog ? { probe: probeLog } : {}),
                     // Opt-in: state values make the entry replayable (ADR-0019 trajectory fixtures).
                     ...(runLogStateEnabled() ? { state: snapshotStateForLog(st) } : {}),
                 };
@@ -467,7 +529,7 @@ export async function handleWorkflowHandoffAppend(args) {
     }
 }
 export async function handleWorkflowConfirm(args) {
-    const { question, options, context, gate_type, verdict, must_fix_summary, path: filePath } = args;
+    const { question, options, context, gate_type, verdict, must_fix_summary, run_id, workflowType, step, path: filePath, } = args;
     const gateInput = {
         question,
         options,
@@ -475,9 +537,12 @@ export async function handleWorkflowConfirm(args) {
         gate_type: gate_type,
         verdict: verdict,
         must_fix_summary,
+        run_id,
+        workflowType,
+        step,
         path: filePath,
     };
-    const validationError = validateWorkflowConfirmGate(gateInput);
+    const validationError = validateWorkflowConfirmGate(gateInput, strictSkepticGatesEnabled());
     if (validationError) {
         return mcpError("INVALID_GATE", validationError, { gate_type, verdict });
     }
@@ -502,13 +567,14 @@ export async function handleWorkflowConfirm(args) {
         prompt.splice(context ? 2 : 1, 0, "**Must fix:** " + must_fix_summary.trim(), "");
     }
     return textContent(JSON.stringify({
-        instruction: "Output the following to the user. STOP. Do not proceed to the next step until the user replies. Parse their reply (match to an option or treat as free-form), then continue. When advancing workflow_step with skepticPassed, prefer { verdict, go_no_go, gate_id, confirmed_at } using this gate_id after the user confirms.",
+        instruction: "Output the following to the user. STOP. Do not proceed to the next step until the user replies. Parse their reply (match to an option or treat as free-form), then continue. When advancing workflow_step with the gate key, pass { verdict, go_no_go, gate_id, confirmed_at } using this gate_id after the user confirms. One gate_id backs one key in one run.",
         prompt: prompt.join("\n"),
         options,
         gate_id: logEntry.gate_id,
         gate_log_path: logResult.path,
         gate_type: logEntry.gate_type,
         ...(verdict != null ? { verdict } : {}),
+        ...(logEntry.run_id ? { run_id: logEntry.run_id } : {}),
     }));
 }
 export async function handleApprovalCheckpoint(args) {

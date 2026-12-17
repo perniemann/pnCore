@@ -108,6 +108,21 @@ export declare function briefStep0(workflowType: WorkflowType, state: Record<str
 } | {
     error: string;
 } | null;
-export declare function getWorkflowStep(workflowType: WorkflowType, step: number, state: Record<string, unknown>): WorkflowStepResult | {
-    error: string;
+/**
+ * Facts the engine owns and the model cannot write (ADR-0033). `loopCount` is the number of
+ * loop-backs the run log served at this step; `capApproved` is true only when the handler consumed
+ * an approval_checkpoint ticket for this run and step on this call.
+ */
+export type StepEngineFacts = {
+    loopCount?: number;
+    capApproved?: boolean;
 };
+/** A loop cap refusal; the handler answers it with a consumed approval ticket or refuses. */
+export type CapReachedError = {
+    error: string;
+    capReached: true;
+};
+export declare function isCapReached(r: unknown): r is CapReachedError;
+export declare function getWorkflowStep(workflowType: WorkflowType, step: number, state: Record<string, unknown>, engineFacts?: StepEngineFacts): WorkflowStepResult | {
+    error: string;
+} | CapReachedError;

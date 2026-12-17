@@ -3,10 +3,15 @@ import { mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 import {
+  gateRecordIds,
   gateRecordProvenanceError,
-  readGateVerdicts,
+  intentLatchError,
+  probeBinding,
+  readGateEntries,
   readServedSteps,
+  servedLoopBacks,
   stepSequenceError,
+  type GateLogEntry,
   type ServedStep,
 } from "./step-sequence.js";
 
@@ -98,41 +103,224 @@ describe("readServedSteps", () => {
   });
 });
 
-describe("gate record provenance", () => {
-  const record = { verdict: "pass", go_no_go: "go", gate_id: "g-1", confirmed_at: "t" };
+describe("gate record provenance (ADR-0033 binding)", () => {
+  const record = { verdict: "proceed", go_no_go: "go", gate_id: "g-1", confirmed_at: "t" };
+  const bound: GateLogEntry = {
+    gate_id: "g-1",
+    verdict: "proceed",
+    gate_type: "skeptic",
+    run_id: "r1",
+    workflow_type: "design",
+    step: 1,
+  };
+  const ctx = { workflowType: "design", step: 2, runId: "r1", served: [] as ServedStep[] };
+  const log = (...e: GateLogEntry[]) => new Map(e.map((x) => [x.gate_id, x]));
+  const strict = { intent: "involved", skepticPassed: record };
 
   it("is not checked outside strict mode", () => {
-    expect(gateRecordProvenanceError({ skepticPassed: record }, new Map())).toBeUndefined();
+    expect(gateRecordProvenanceError({ skepticPassed: record }, new Map(), ctx)).toBeUndefined();
+  });
+
+  it("accepts a gate bound to this run, workflow, an earlier step and the right gate type", () => {
+    expect(gateRecordProvenanceError(strict, log(bound), ctx)).toBeUndefined();
   });
 
   it("refuses a gate_id workflow_confirm never issued", () => {
-    expect(
-      gateRecordProvenanceError({ intent: "involved", skepticPassed: record }, new Map())
-    ).toMatch(/not issued by workflow_confirm/);
+    expect(gateRecordProvenanceError(strict, new Map(), ctx)).toMatch(
+      /not issued by workflow_confirm/
+    );
   });
 
-  it("refuses a verdict that differs from the logged one, accepts a match", () => {
-    const strict = { intent: "involved", skepticPassed: record, reviewComplete: true };
-    expect(gateRecordProvenanceError(strict, new Map([["g-1", "revise"]]))).toMatch(
+  it("refuses a different verdict and a gate logged without one", () => {
+    expect(gateRecordProvenanceError(strict, log({ ...bound, verdict: "revise" }), ctx)).toMatch(
       /does not match/
     );
-    expect(gateRecordProvenanceError(strict, new Map([["g-1", "pass"]]))).toBeUndefined();
-    expect(gateRecordProvenanceError(strict, new Map([["g-1", undefined]]))).toBeUndefined();
+    const noVerdict: GateLogEntry = { ...bound, verdict: undefined };
+    expect(gateRecordProvenanceError(strict, log(noVerdict), ctx)).toMatch(/without a verdict/);
   });
 
-  it("readGateVerdicts maps gate_id to the logged verdict", () => {
+  it("refuses an unbound gate, another run, another workflow and a later step", () => {
+    const unbound: GateLogEntry = { ...bound, run_id: undefined };
+    expect(gateRecordProvenanceError(strict, log(unbound), ctx)).toMatch(/not bound to a run/);
+    expect(gateRecordProvenanceError(strict, log({ ...bound, run_id: "r0" }), ctx)).toMatch(
+      /issued for run r0/
+    );
+    expect(
+      gateRecordProvenanceError(strict, log({ ...bound, workflow_type: "full_dev" }), ctx)
+    ).toMatch(/issued for workflow full_dev/);
+    expect(gateRecordProvenanceError(strict, log({ ...bound, step: 3 }), ctx)).toMatch(
+      /issued at step 3, after step 2/
+    );
+  });
+
+  it("matches gate type to key: skeptic keys need a skeptic gate, other keys refuse one", () => {
+    expect(gateRecordProvenanceError(strict, log({ ...bound, gate_type: "plan" }), ctx)).toMatch(
+      /needs a skeptic gate/
+    );
+    expect(
+      gateRecordProvenanceError({ intent: "involved", reviewComplete: record }, log(bound), ctx)
+    ).toMatch(/not a skeptic gate key/);
+  });
+
+  it("refuses one gate_id backing two keys, in state or across the run", () => {
+    const both = { ...strict, skepticOutputPassed: record };
+    expect(gateRecordProvenanceError(both, log(bound), ctx)).toMatch(/same gate_id/);
+    const earlier = [{ ...served("design", 2, 3), gateRecords: { skepticPassed: "g-1" } }];
+    expect(
+      gateRecordProvenanceError({ intent: "involved", skepticOutputPassed: record }, log(bound), {
+        ...ctx,
+        step: 4,
+        served: earlier,
+      })
+    ).toMatch(/already backed skepticPassed/);
+  });
+
+  it("covers every human-gated key, e.g. planConfirmed", () => {
+    expect(
+      gateRecordProvenanceError({ intent: "involved", planConfirmed: record }, new Map(), ctx)
+    ).toMatch(/planConfirmed.gate_id g-1 was not issued/);
+    expect(gateRecordIds({ planConfirmed: record, reviewComplete: true })).toEqual({
+      planConfirmed: "g-1",
+    });
+  });
+
+  it("readGateEntries keeps the binding fields", () => {
     const p = tmpFile([
-      { gate_id: "g-1", verdict: "pass" },
+      { gate_id: "g-1", verdict: "proceed", run_id: "r1", workflow_type: "design", step: 1 },
       { gate_id: "g-2" },
       { outcome: "approved" },
       "{bad",
       "",
     ]);
-    const m = readGateVerdicts(p);
-    expect([...m]).toEqual([
-      ["g-1", "pass"],
-      ["g-2", undefined],
+    const m = readGateEntries(p);
+    expect(m.get("g-1")).toEqual({
+      gate_id: "g-1",
+      verdict: "proceed",
+      run_id: "r1",
+      workflow_type: "design",
+      step: 1,
+    });
+    expect(m.get("g-2")).toEqual({ gate_id: "g-2" });
+    expect(m.size).toBe(2);
+    expect(readGateEntries(join(tmpdir(), "pn-seq-missing-gate.jsonl")).size).toBe(0);
+  });
+});
+
+describe("readServedSteps ADR-0033 fields", () => {
+  it("reads ts, phase, intent and string gate record ids", () => {
+    const p = tmpFile([
+      {
+        runId: "r1",
+        workflowType: "full_dev",
+        step: 3,
+        nextStep: 3,
+        ts: "2026-12-17T00:00:00Z",
+        workflowPhase: "probe",
+        intent: "involved",
+        gateRecords: { skepticPassed: "g-1", bad: 4 },
+      },
+      { runId: "r1", workflowType: "full_dev", step: 4, nextStep: 5, gateRecords: ["g-2"] },
     ]);
-    expect(readGateVerdicts(join(tmpdir(), "pn-seq-missing-gate.jsonl")).size).toBe(0);
+    expect(readServedSteps(p, "r1")).toEqual([
+      {
+        workflowType: "full_dev",
+        step: 3,
+        nextStep: 3,
+        done: false,
+        ts: "2026-12-17T00:00:00Z",
+        workflowPhase: "probe",
+        intent: "involved",
+        gateRecords: { skepticPassed: "g-1" },
+      },
+      { workflowType: "full_dev", step: 4, nextStep: 5, done: false },
+    ]);
+  });
+});
+
+describe("intent latch (ADR-0033)", () => {
+  const involved = [{ ...served("design", 1, 2), intent: "involved" }];
+
+  it("refuses a later step that drops intent involved", () => {
+    expect(intentLatchError({}, involved, 2)).toMatch(/latches strict gate records/);
+    expect(intentLatchError({ intent: "full_auto" }, involved, 2)).toMatch(/latches/);
+  });
+
+  it("passes when intent stays involved, the run never was, or at step 0", () => {
+    expect(intentLatchError({ intent: "involved" }, involved, 2)).toBeUndefined();
+    expect(intentLatchError({}, [served("design", 1, 2)], 2)).toBeUndefined();
+    expect(intentLatchError({}, involved, 0)).toBeUndefined();
+  });
+});
+
+describe("engine-owned loop counts (ADR-0033)", () => {
+  it("counts only loop-backs served at this step for this workflow", () => {
+    const log = [
+      served("design", 3, 4),
+      served("design", 4, 3),
+      served("design", 3, 4),
+      served("design", 4, 3),
+      served("design", 4, 5),
+      served("full_dev", 4, 3),
+    ];
+    expect(servedLoopBacks(log, "design", 4)).toBe(2);
+    expect(servedLoopBacks(log, "design", 3)).toBe(0);
+  });
+});
+
+describe("probe binding (ADR-0033)", () => {
+  const t0 = Date.parse("2026-12-17T00:00:00Z");
+  const probeServed: ServedStep = {
+    ...served("full_dev", 3, 3),
+    workflowPhase: "probe",
+    ts: new Date(t0).toISOString(),
+  };
+  const result = { verdict: "go", target: "t", stopRule: "s", minutes: 1, evidence: "e" };
+  const base = { workflowType: "full_dev", step: 3, probeStep: 3 };
+
+  it("ignores other steps and runs without a probe", () => {
+    expect(probeBinding({ ...base, step: 4, state: {}, served: [] })).toBeNull();
+    expect(probeBinding({ ...base, state: {}, served: [] })).toBeNull();
+  });
+
+  it("refuses a probeResult the engine never served a probe for", () => {
+    const r = probeBinding({ ...base, state: { probe: true, probeResult: result }, served: [] });
+    expect(r).toEqual({ error: expect.stringMatching(/without a served probe phase/) });
+  });
+
+  it("refuses dropping an open probe", () => {
+    const r = probeBinding({ ...base, state: { probe: false }, served: [probeServed] });
+    expect(r).toEqual({ error: expect.stringMatching(/no answer yet/) });
+  });
+
+  it("measures minutes from the served probe phase, not the model's number", () => {
+    const r = probeBinding({
+      ...base,
+      state: { probe: true, probeResult: result },
+      served: [probeServed],
+      now: t0 + 40 * 60_000,
+    });
+    expect(r).toEqual({ minutes: 40 });
+  });
+
+  it("refuses a served probe with no timestamp", () => {
+    const { ts: _ts, ...noTs } = probeServed;
+    void _ts;
+    const r = probeBinding({
+      ...base,
+      state: { probe: true, probeResult: result },
+      served: [noTs],
+    });
+    expect(r).toEqual({ error: expect.stringMatching(/no timestamp/) });
+  });
+
+  it("ends the probe at the first entry served after it", () => {
+    const answered = { ...served("full_dev", 3, 4), ts: new Date(t0 + 12 * 60_000).toISOString() };
+    const r = probeBinding({
+      ...base,
+      state: { probe: true, probeResult: result },
+      served: [probeServed, answered],
+      now: t0 + 99 * 60_000,
+    });
+    expect(r).toEqual({ minutes: 12 });
   });
 });

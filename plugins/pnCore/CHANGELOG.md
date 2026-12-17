@@ -4,6 +4,27 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-17
+
+The engine owns its gate inputs (ADR-0033). War-room items WR-1 and WR-32, picked by Per on 2026-12-05.
+
+### Added
+
+- **Gate binding on `workflow_confirm`.** New `run_id`, `workflowType` and `step` arguments are logged with the gate. Under `strictSkepticGates` the call needs them and `verdict`.
+- **Intent latch.** The run log records `intent` per step; once a run was served with `intent: "involved"`, a later step without it is refused.
+- **Run-log fields.** Served entries carry `intent`, `gateRecords` (key to `gate_id`) and `probe` (verdict, target, server-measured minutes).
+
+### Changed
+
+- **Strict gate records are bound.** A record needs a logged gate with the same verdict, run, workflow type, a step at or before the consuming step, and a fitting gate type (skeptic keys need a skeptic gate; other keys refuse one). One `gate_id` backs one key per run. A gate logged without a verdict backs nothing.
+- **Every human-gated key is checked.** `qcPassed`, `signOffConfirmed`, `verdictLocked`, `specConfirmed`, `planConfirmed`, `scopeConfirmed` and `routeConfirmed` join `GATE_RECORD_KEYS`; step text asks for a gate record.
+- **Loop caps count served loop-backs.** `design`, `engine_feature` and `business_strategy` caps read the run log, not `iterationCount` or `discussionIterations`. Each cycle past the cap consumes one `approval_checkpoint` ticket; the refusal is `APPROVAL_REQUIRED`.
+- **Probe phase bound to the run log.** A `probeResult` counts only after the engine served the probe at that step; the server measures the minutes and an open probe must be answered.
+
+### Removed
+
+- **`iterationCapApproved`.** No state boolean passes a loop cap or exempts a no-go record from its ticket.
+
 ## [0.30.0] - 2026-12-15
 
 One model registry, checked (ADR-0032). War-room item WR-24, widened and decided unanimously on 2026-12-15.

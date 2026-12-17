@@ -9,7 +9,7 @@
  *
  * Nothing here calls an LLM. This module is pure apart from `getWorkflowStep`.
  */
-import { type GateType, type WorkflowType } from "./workflows.js";
+import { type GateType, type StepEngineFacts, type WorkflowType } from "./workflows.js";
 export type RunLogEntry = {
     ts: string;
     runId?: string;
@@ -70,6 +70,8 @@ export type TrajectoryStep = {
     expect: TrajectoryExpect | TrajectoryExpectError;
     /** Free-text note for reviewers (why this call happened). */
     note?: string;
+    /** Engine-owned facts the handler would pass (ADR-0033): served loop count, consumed cap ticket. */
+    engine?: StepEngineFacts;
 };
 export type Trajectory = {
     name: string;

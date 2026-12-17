@@ -10,7 +10,13 @@
  * Nothing here calls an LLM. This module is pure apart from `getWorkflowStep`.
  */
 
-import { getWorkflowStep, workflowSteps, type GateType, type WorkflowType } from "./workflows.js";
+import {
+  getWorkflowStep,
+  workflowSteps,
+  type GateType,
+  type StepEngineFacts,
+  type WorkflowType,
+} from "./workflows.js";
 
 // ─── Run log ────────────────────────────────────────────────────────────────
 
@@ -168,6 +174,8 @@ export type TrajectoryStep = {
   expect: TrajectoryExpect | TrajectoryExpectError;
   /** Free-text note for reviewers (why this call happened). */
   note?: string;
+  /** Engine-owned facts the handler would pass (ADR-0033): served loop count, consumed cap ticket. */
+  engine?: StepEngineFacts;
 };
 
 export type Trajectory = {
@@ -248,7 +256,7 @@ function sortedIds(ids: string[] | undefined): string[] | undefined {
 export function replayTrajectory(t: Trajectory): ReplayResult {
   const mismatches: TrajectoryMismatch[] = [];
   t.steps.forEach((s, index) => {
-    const r = getWorkflowStep(t.workflowType, s.step, s.state);
+    const r = getWorkflowStep(t.workflowType, s.step, s.state, s.engine ?? {});
     const push = (field: string, expected: unknown, actual: unknown) =>
       mismatches.push({ index, step: s.step, field, expected, actual });
 

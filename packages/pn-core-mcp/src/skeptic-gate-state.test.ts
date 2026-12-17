@@ -37,7 +37,7 @@ describe("applySkepticGateStateChecks", () => {
     ).toBeUndefined();
   });
 
-  it("blocks no_go without iterationCapApproved", async () => {
+  it("blocks no_go without a ticket", async () => {
     vi.stubEnv("PNCORE_STRICT_SKEPTIC_GATES", "true");
     const { applySkepticGateStateChecks } = await import("./skeptic-gate-state.js");
     const r = applySkepticGateStateChecks(
@@ -151,11 +151,11 @@ describe("noGoTicketRequired", () => {
     ).toBe(true);
   });
 
-  it("is false when the iteration cap was approved or the verdict is go", async () => {
+  it("ignores a model-written iterationCapApproved and is false when the verdict is go", async () => {
     const { noGoTicketRequired } = await import("./skeptic-gate-state.js");
     expect(
       noGoTicketRequired({ intent: "involved", skepticPassed: noGo, iterationCapApproved: true })
-    ).toBe(false);
+    ).toBe(true);
     expect(
       noGoTicketRequired({ intent: "involved", skepticPassed: { ...noGo, go_no_go: "go" } })
     ).toBe(false);

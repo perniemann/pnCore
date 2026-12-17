@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import {
   getWorkflowStep,
+  isCapReached,
   resolveStepTier,
   workflowSteps,
   type WorkflowType,
@@ -372,15 +373,45 @@ describe("workflows contract", () => {
       expect((result as { error: string }).error).toContain("iterationCount: 2");
     });
 
-    it("design step 4 with skepticOutputPassed:false, iterationCount:2, iterationCapApproved:true returns nextStep:3", () => {
+    it("design step 4 ignores a model-written iterationCapApproved (ADR-0033)", () => {
       const result = getWorkflowStep("design", 4, {
         buildComplete: true,
         skepticOutputPassed: false,
         skepticOutputVerdict: "still failing",
         iterationCount: 2,
         iterationCapApproved: true,
-        pncoreHumanGateTicket: "ticket-abc",
       });
+      expect(isCapReached(result)).toBe(true);
+    });
+
+    it("design step 4 counts the engine's loop-backs, not the state counter (ADR-0033)", () => {
+      const result = getWorkflowStep(
+        "design",
+        4,
+        {
+          buildComplete: true,
+          skepticOutputPassed: false,
+          skepticOutputVerdict: "still failing",
+          iterationCount: 0,
+        },
+        { loopCount: 2 }
+      );
+      expect(isCapReached(result)).toBe(true);
+      expect((result as { error: string }).error).toContain("iterationCount: 2");
+    });
+
+    it("design step 4 at the cap with an engine-consumed ticket returns nextStep:3", () => {
+      const result = getWorkflowStep(
+        "design",
+        4,
+        {
+          buildComplete: true,
+          skepticOutputPassed: false,
+          skepticOutputVerdict: "still failing",
+          iterationCount: 2,
+        },
+        { capApproved: true }
+      );
       assertWorkflowStepResultShape(result);
       const r = result as WorkflowStepResult;
       expect(r.nextStep).toBe(3);
@@ -471,16 +502,19 @@ describe("workflows contract", () => {
       expect((result as { error: string }).error).toContain("iterationCount: 2");
     });
 
-    it("unreal_feature step 3 with iterationCount:2, iterationCapApproved:true returns nextStep:2", () => {
-      const result = getWorkflowStep("engine_feature", 3, {
-        engine: "unreal",
-        buildComplete: true,
-        skepticOutputPassed: false,
-        skepticOutputVerdict: "still failing",
-        iterationCount: 2,
-        iterationCapApproved: true,
-        pncoreHumanGateTicket: "ticket-ue-001",
-      });
+    it("unreal_feature step 3 at the cap with an engine-consumed ticket returns nextStep:2", () => {
+      const result = getWorkflowStep(
+        "engine_feature",
+        3,
+        {
+          engine: "unreal",
+          buildComplete: true,
+          skepticOutputPassed: false,
+          skepticOutputVerdict: "still failing",
+          iterationCount: 2,
+        },
+        { capApproved: true }
+      );
       assertWorkflowStepResultShape(result);
       const r = result as WorkflowStepResult;
       expect(r.nextStep).toBe(2);
@@ -767,12 +801,22 @@ describe("workflows contract", () => {
         expect(e).toContain("business_strategy");
       });
 
-      it("bypasses cap when iterationCapApproved is true", () => {
-        const r = getWorkflowStep("business_strategy", 5, {
-          ...baseState,
-          discussionIterations: 2,
-          iterationCapApproved: true,
-        });
+      it("passes the cap only on an engine-consumed ticket, never on iterationCapApproved", () => {
+        expect(
+          isCapReached(
+            getWorkflowStep("business_strategy", 5, {
+              ...baseState,
+              discussionIterations: 2,
+              iterationCapApproved: true,
+            })
+          )
+        ).toBe(true);
+        const r = getWorkflowStep(
+          "business_strategy",
+          5,
+          { ...baseState, discussionIterations: 2 },
+          { capApproved: true }
+        );
         expect(r).not.toHaveProperty("error");
         const w = r as WorkflowStepResult;
         expect(w.nextStep).toBe(4);
@@ -1706,12 +1750,13 @@ describe("workflows contract", () => {
         expect(e).toContain("engine_feature");
       });
 
-      it("bypasses cap when iterationCapApproved is true", () => {
-        const r = getWorkflowStep("engine_feature", 3, {
-          ...baseState,
-          iterationCount: 2,
-          iterationCapApproved: true,
-        });
+      it("passes the cap only on an engine-consumed ticket", () => {
+        const r = getWorkflowStep(
+          "engine_feature",
+          3,
+          { ...baseState, iterationCount: 2 },
+          { capApproved: true }
+        );
         expect(r).not.toHaveProperty("error");
         const w = r as WorkflowStepResult;
         expect(w.nextStep).toBe(2);

@@ -139,6 +139,9 @@ export const typeboxSchemas = {
         ])),
         verdict: Type.Optional(Type.Union([Type.Literal("proceed"), Type.Literal("revise"), Type.Literal("conditional_go")])),
         must_fix_summary: Type.Optional(Type.String()),
+        run_id: Type.Optional(Type.String()),
+        workflowType: Type.Optional(workflowTypeSchema),
+        step: Type.Optional(Type.Integer({ minimum: 0 })),
         path: Type.Optional(Type.String()),
     }),
     approval_checkpoint: Type.Object({

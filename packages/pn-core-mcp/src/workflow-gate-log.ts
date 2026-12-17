@@ -16,10 +16,27 @@ export type WorkflowConfirmGateInput = {
   gate_type?: WorkflowGateType;
   verdict?: WorkflowGateVerdict;
   must_fix_summary?: string;
+  run_id?: string;
+  workflowType?: string;
+  step?: number;
   path?: string;
 };
 
-export function validateWorkflowConfirmGate(input: WorkflowConfirmGateInput): string | null {
+export function validateWorkflowConfirmGate(
+  input: WorkflowConfirmGateInput,
+  strict: boolean = false
+): string | null {
+  if (strict) {
+    const missing = [
+      !input.run_id?.trim() ? "run_id" : "",
+      !input.workflowType ? "workflowType" : "",
+      typeof input.step !== "number" ? "step" : "",
+      input.verdict === undefined ? "verdict" : "",
+    ].filter(Boolean);
+    if (missing.length > 0) {
+      return `Strict gate records bind every gate to a run (ADR-0033): pass ${missing.join(", ")}.`;
+    }
+  }
   const gateType = input.gate_type ?? "plan";
   const verdict = input.verdict;
   if (gateType === "skeptic" && verdict === "revise") {
@@ -55,6 +72,10 @@ export type WorkflowGateLogEntry = {
   options: string[];
   context?: string;
   must_fix_summary?: string;
+  /** Binding (ADR-0033): the run, workflow type and step this gate belongs to. */
+  run_id?: string;
+  workflow_type?: string;
+  step?: number;
 };
 
 export function appendWorkflowGateLog(
@@ -88,5 +109,8 @@ export function createWorkflowGateLogEntry(input: WorkflowConfirmGateInput): Wor
     options: input.options,
     ...(input.context?.trim() ? { context: input.context.trim() } : {}),
     ...(input.must_fix_summary?.trim() ? { must_fix_summary: input.must_fix_summary.trim() } : {}),
+    ...(input.run_id?.trim() ? { run_id: input.run_id.trim() } : {}),
+    ...(input.workflowType ? { workflow_type: input.workflowType } : {}),
+    ...(typeof input.step === "number" ? { step: input.step } : {}),
   };
 }

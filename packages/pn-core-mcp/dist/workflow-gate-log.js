@@ -4,7 +4,18 @@ import { resolveInside } from "./safe-path.js";
 import { reservedTrailError } from "./trail-guard.js";
 import { randomUUID } from "crypto";
 export const defaultGateLogPath = ".pncore/gate-log.jsonl";
-export function validateWorkflowConfirmGate(input) {
+export function validateWorkflowConfirmGate(input, strict = false) {
+    if (strict) {
+        const missing = [
+            !input.run_id?.trim() ? "run_id" : "",
+            !input.workflowType ? "workflowType" : "",
+            typeof input.step !== "number" ? "step" : "",
+            input.verdict === undefined ? "verdict" : "",
+        ].filter(Boolean);
+        if (missing.length > 0) {
+            return `Strict gate records bind every gate to a run (ADR-0033): pass ${missing.join(", ")}.`;
+        }
+    }
     const gateType = input.gate_type ?? "plan";
     const verdict = input.verdict;
     if (gateType === "skeptic" && verdict === "revise") {
@@ -56,5 +67,8 @@ export function createWorkflowGateLogEntry(input) {
         options: input.options,
         ...(input.context?.trim() ? { context: input.context.trim() } : {}),
         ...(input.must_fix_summary?.trim() ? { must_fix_summary: input.must_fix_summary.trim() } : {}),
+        ...(input.run_id?.trim() ? { run_id: input.run_id.trim() } : {}),
+        ...(input.workflowType ? { workflow_type: input.workflowType } : {}),
+        ...(typeof input.step === "number" ? { step: input.step } : {}),
     };
 }

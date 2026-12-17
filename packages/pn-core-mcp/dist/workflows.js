@@ -20,7 +20,7 @@ function paperclipWorkflowHint() {
     return " Paperclip: load get_skill('pn-paperclip'); use paperclip_issue({ action: 'checkout' }) before work when governance requires it; when finished, call paperclip_issue({ action: 'update' }) with status done (issueId from context or PAPERCLIP_ISSUE_ID) and an optional comment.";
 }
 const HANDOFF_AFTER_STEP = " After completing this step, checkpoint it in one call: workflow_state_save({ state, run_id: <run_id from the latest workflow_step response>, step: <this step index>, summary: <short bullet summary>, expected_revision: <meta.revision from your last workflow_state_load or the revision your last save returned; 0 for a new file> }) — it appends the handoff line and commits the state under one revision; on REVISION_CONFLICT reload and retry. Only if commit mode is unavailable, call workflow_handoff_append with run_id, this step index, and the summary. Echo run_id on every workflow_step call.";
-const GATE_STATE_FROM_CONFIRM = " Pass gate keys as structured records from workflow_confirm: { verdict, go_no_go, gate_id, confirmed_at } — not bare true (required when intent is involved or strictSkepticGates is enabled).";
+const GATE_STATE_FROM_CONFIRM = " Pass gate keys as structured records from workflow_confirm: { verdict, go_no_go, gate_id, confirmed_at } — not bare true (required when intent is involved or strictSkepticGates is enabled). Call workflow_confirm with run_id, workflowType and step so the gate is bound to this run; one gate_id backs one key. In full auto a bare true still passes.";
 /** Appended to plan steps whose next step can run the probe phase (ADR-0030). */
 const PROBE_OPT_IN = " Optional: set probe: true when the plan rests on an unproven tool route or a performance ceiling; the next step then runs a 10-15 minute feasibility probe with a stop rule before any build work.";
 function withHandoff(steps) {
@@ -112,7 +112,7 @@ const fullDevSteps = [
         tierRationale: "Plan writing across full feature scope plus skeptic challenge.",
     },
     {
-        instruction: "Read pn-core://config/specialists.json. Select specialists and order. REQUIRED inclusions: pn-assets-manager when UI in scope; pn-backend-developer when backend/data layer in scope. OPTIONAL OPT-IN: include pn-generative-media-director ONLY when state.includeGenerativeMedia === true (captured at step 0); do NOT infer from prompt content. Agents listed in specialists.json `optInOnly` are not auto-included. When pn-generative-media-director IS included, step 4 MUST hand its work off to workflow_step('media_director', 0, {}) rather than load the agent ad-hoc. Routing: parallelGroup 0 runs sequentially (Phase A), group 1 runs parallel (Phase B) — see pn-core://reference/parallel-rules.md. Present list to user for confirmation. After confirmed, call workflow_step(step=4) with state: { specialistList, routeConfirmed: true }.",
+        instruction: "Read pn-core://config/specialists.json. Select specialists and order. REQUIRED inclusions: pn-assets-manager when UI in scope; pn-backend-developer when backend/data layer in scope. OPTIONAL OPT-IN: include pn-generative-media-director ONLY when state.includeGenerativeMedia === true (captured at step 0); do NOT infer from prompt content. Agents listed in specialists.json `optInOnly` are not auto-included. When pn-generative-media-director IS included, step 4 MUST hand its work off to workflow_step('media_director', 0, {}) rather than load the agent ad-hoc. Routing: parallelGroup 0 runs sequentially (Phase A), group 1 runs parallel (Phase B) — see pn-core://reference/parallel-rules.md. Present list to user for confirmation. After confirmed, call workflow_step(step=4) with state: { specialistList, routeConfirmed: <gate record from workflow_confirm> }.",
         gate: "human",
         nextStep: 4,
         requiredFromState: ["plan", "skepticPassed"],
@@ -271,7 +271,7 @@ const imageCreateSteps = [
         tierRationale: "Structured image-intake questionnaire.",
     },
     {
-        instruction: "Produce the image spec (summary, format, dimensions, path). SVG: write it as Markdown via get_skill('pn-documentation') to docs/svg/ and set imageSpec.specPath. Present the output contract for confirmation. Do not generate until confirmed. After confirmed, call workflow_step(step=2) with state: { specConfirmed: true, imageSpec }.",
+        instruction: "Produce the image spec (summary, format, dimensions, path). SVG: write it as Markdown via get_skill('pn-documentation') to docs/svg/ and set imageSpec.specPath. Present the output contract for confirmation. Do not generate until confirmed. After confirmed, call workflow_step(step=2) with state: { specConfirmed: <gate record from workflow_confirm>, imageSpec }.",
         gate: "human",
         nextStep: 2,
         requiredFromState: ["imageSpec"],
@@ -374,7 +374,7 @@ const visualTweakSteps = [
         tierRationale: "Lightweight clarification.",
     },
     {
-        instruction: "Produce short plan (what, which files, approach). Non-trivial changes: run get_skill('pn-skeptic-challenge'). Minor adjustments: skip skeptic. After user confirms, call workflow_step(step=2) with state: { plan, planConfirmed: true }.",
+        instruction: "Produce short plan (what, which files, approach). Non-trivial changes: run get_skill('pn-skeptic-challenge'). Minor adjustments: skip skeptic. After user confirms, call workflow_step(step=2) with state: { plan, planConfirmed: <gate record from workflow_confirm> }.",
         gate: "human",
         nextStep: 2,
         requiredFromState: ["target"],
@@ -607,7 +607,7 @@ const fsiAnalystDraftSteps = [
         tierRationale: "Financial-model rigor: DCF/comps/IC memo construction with audit-trail.",
     },
     {
-        instruction: "Do NOT call get_skill('pn-fsi-analyst-discipline') — already loaded at step 0. Run QC: (1) When deliverableType is dcf, comps, ic-memo, or model-audit: load get_skill('pn-financial-model-audit') and run the full audit checklist on any model content in the draft; record auditVerdict (PASS / FLAG). (2) Verify every [est.] item from assumptionLog is visibly flagged in the draft. (3) Verify scope declaration is present at the top of the deliverable. (4) Run get_skill('pn-skeptic-challenge') on the draft — output both draft and skeptic verdict. Present QC findings, auditVerdict (when applicable), and skeptic verdict for analyst review. After user confirms, call workflow_step(step=4) with state: { qcPassed: true, qcVerdict, auditVerdict? }.",
+        instruction: "Do NOT call get_skill('pn-fsi-analyst-discipline') — already loaded at step 0. Run QC: (1) When deliverableType is dcf, comps, ic-memo, or model-audit: load get_skill('pn-financial-model-audit') and run the full audit checklist on any model content in the draft; record auditVerdict (PASS / FLAG). (2) Verify every [est.] item from assumptionLog is visibly flagged in the draft. (3) Verify scope declaration is present at the top of the deliverable. (4) Run get_skill('pn-skeptic-challenge') on the draft — output both draft and skeptic verdict. Present QC findings, auditVerdict (when applicable), and skeptic verdict for analyst review. After user confirms, call workflow_step(step=4) with state: { qcPassed: <gate record from workflow_confirm>, qcVerdict, auditVerdict? }.",
         gate: "human",
         nextStep: 4,
         requiredFromState: ["draftComplete", "draftPath"],
@@ -615,7 +615,7 @@ const fsiAnalystDraftSteps = [
         tierRationale: "Triple-pass QC including model-audit checklist + skeptic.",
     },
     {
-        instruction: "MANDATORY HUMAN GATE — do not skip. Do NOT call get_skill('pn-fsi-analyst-discipline') — already loaded at step 0. Present the complete draft at draftPath for final sign-off. Confirm all four conditions before proceeding: (1) Non-advice framing is present ('This is draft analyst work product…'). (2) Scope declaration is complete (subject, as-of date, sources, reviewer). (3) All [est.] items from assumptionLog are visible in the draft body. (4) fsiScope.reviewerRole is identified as the sign-off authority. Do not finalize, distribute, or act on the deliverable until the analyst explicitly confirms. After explicit sign-off, call workflow_step(step=5) with state: { signOffConfirmed: true }.",
+        instruction: "MANDATORY HUMAN GATE — do not skip. Do NOT call get_skill('pn-fsi-analyst-discipline') — already loaded at step 0. Present the complete draft at draftPath for final sign-off. Confirm all four conditions before proceeding: (1) Non-advice framing is present ('This is draft analyst work product…'). (2) Scope declaration is complete (subject, as-of date, sources, reviewer). (3) All [est.] items from assumptionLog are visible in the draft body. (4) fsiScope.reviewerRole is identified as the sign-off authority. Do not finalize, distribute, or act on the deliverable until the analyst explicitly confirms. After explicit sign-off, call workflow_step(step=5) with state: { signOffConfirmed: <gate record from workflow_confirm> }.",
         gate: "human",
         nextStep: 5,
         requiredFromState: ["qcPassed", "qcVerdict"],
@@ -699,7 +699,7 @@ const businessStrategySteps = [
     },
     // Step 7: Verdict lock + user spot-check
     {
-        instruction: "Verdict lock gate. Call workflow_run_query({ run_id, kinds: ['handoff'] }) to surface the evidence log. Present the evidence count per scorecard row and per companion source. Use workflow_confirm with three options: 'confirm' (lock verdict, proceed to delivery), 'revise' (send specific rows back to grill — call workflow_step(step=4) with grillComplete: false), 'audit' (render N=3 random evidence citations with verbatim quotes for side-by-side inspection, then return to this step). State explicitly to the user: 'This workflow guarantees auditable evidence, not absolute truth — citation truthfulness depends on your spot-check here.' After user confirms, call workflow_step(step=8) with state: { verdictLocked: true }.",
+        instruction: "Verdict lock gate. Call workflow_run_query({ run_id, kinds: ['handoff'] }) to surface the evidence log. Present the evidence count per scorecard row and per companion source. Use workflow_confirm with three options: 'confirm' (lock verdict, proceed to delivery), 'revise' (send specific rows back to grill — call workflow_step(step=4) with grillComplete: false), 'audit' (render N=3 random evidence citations with verbatim quotes for side-by-side inspection, then return to this step). State explicitly to the user: 'This workflow guarantees auditable evidence, not absolute truth — citation truthfulness depends on your spot-check here.' After user confirms, call workflow_step(step=8) with state: { verdictLocked: <gate record from workflow_confirm> }.",
         gate: "human",
         nextStep: 8,
         requiredFromState: ["pressureTestVerdict"],
@@ -770,7 +770,7 @@ const TOURNAMENT_PATH_DEFS = [
 ];
 const implementationTournamentSteps = [
     {
-        instruction: "Load get_skill('pn-best-of-n'). Restate spec in ≤5 sentences. Confirm scope is NOT auth, RLS, payments, or secrets (use parallel review panel instead). List objective gate commands (verifyCommands: [{ cmd, exit: 0 }]). Set tournamentN to 2 or 3 (default from features.bestOfN.defaultN). After user confirms scope and gates, call workflow_step('implementation_tournament', step=1) with state: { specSummary, verifyCommands, tournamentN, scopeConfirmed: true }.",
+        instruction: "Load get_skill('pn-best-of-n'). Restate spec in ≤5 sentences. Confirm scope is NOT auth, RLS, payments, or secrets (use parallel review panel instead). List objective gate commands (verifyCommands: [{ cmd, exit: 0 }]). Set tournamentN to 2 or 3 (default from features.bestOfN.defaultN). After user confirms scope and gates, call workflow_step('implementation_tournament', step=1) with state: { specSummary, verifyCommands, tournamentN, scopeConfirmed: <gate record from workflow_confirm> }.",
         gate: "human",
         nextStep: 1,
         requiredFromState: [],
@@ -1060,7 +1060,7 @@ function probeInstruction(workflowType, step) {
         "Write the stop rule before you start: the observation that ends the probe with verdict stop (e.g. 'the tool cannot write the asset type', 'frame time above 16.7 ms at the target count'). " +
         "Build the smallest throwaway that exercises it; do not start the build and do not keep the throwaway. " +
         `At minute ${PROBE_BUDGET_MINUTES} stop whether done or not: an unfinished probe is a stop. ` +
-        `Then call workflow_step('${workflowType}', step=${step}) with the same state plus probeResult: { verdict: 'go' | 'stop', target, stopRule, minutes, evidence } where evidence names the command, the numbers measured and any artifact path.` +
+        `Then call workflow_step('${workflowType}', step=${step}) with the same state plus probeResult: { verdict: 'go' | 'stop', target, stopRule, minutes, evidence } where evidence names the command, the numbers measured and any artifact path. With the run log on, the engine measures minutes from this served probe phase and its figure replaces yours.` +
         HANDOFF_AFTER_STEP);
 }
 /**
@@ -1143,7 +1143,21 @@ export function briefStep0(workflowType, state) {
             HANDOFF_AFTER_STEP,
     };
 }
-export function getWorkflowStep(workflowType, step, state) {
+export function isCapReached(r) {
+    return typeof r === "object" && r !== null && r.capReached === true;
+}
+/**
+ * Loop count for a cap: the engine's served count when the run log is on, else the state
+ * counter (run log off: published limit, ADR-0033).
+ */
+function loopCount(state, key, engine) {
+    if (typeof engine.loopCount === "number")
+        return engine.loopCount;
+    const v = state[key];
+    return typeof v === "number" ? v : 0;
+}
+const LOOP_COUNT_NOTE = (key, n) => ` The engine counts this loop-back from the run log; set ${key}: ${n} in state only when the run log is off.`;
+export function getWorkflowStep(workflowType, step, state, engineFacts = {}) {
     // engine_feature: routes to unreal_feature or godot_feature based on state.engine.
     if (workflowType === "engine_feature") {
         const engine = state.engine;
@@ -1153,7 +1167,7 @@ export function getWorkflowStep(workflowType, step, state) {
             };
         }
         // Delegate to underlying engine type without emitting a deprecation note.
-        return getWorkflowStep((engine + "_feature"), step, state);
+        return getWorkflowStep((engine + "_feature"), step, state, engineFacts);
     }
     const retired = RETIRED_WORKFLOW_TYPES[workflowType];
     if (retired)
@@ -1280,7 +1294,7 @@ export function getWorkflowStep(workflowType, step, state) {
         }
         else if (step === 3) {
             instruction =
-                "Read pn-core://config/specialists.json. Select specialists (same REQUIRED inclusions as standard flow — see step 3 base instruction). Present list for confirmation. REQUIRED: wait for user confirmation. After confirmed, call workflow_step(step=4) with state: { specialistList, routeConfirmed: true, intent: 'involved' }.";
+                "Read pn-core://config/specialists.json. Select specialists (same REQUIRED inclusions as standard flow — see step 3 base instruction). Present list for confirmation. REQUIRED: wait for user confirmation. After confirmed, call workflow_step(step=4) with state: { specialistList, routeConfirmed: <gate record from workflow_confirm>, intent: 'involved' }.";
         }
         else if (step === 5) {
             instruction =
@@ -1385,16 +1399,16 @@ export function getWorkflowStep(workflowType, step, state) {
     }
     // design step 4: when skeptic-on-output failed, loop back to build or gate on approval
     if (workflowType === "design" && step === 4 && state.skepticOutputPassed === false) {
-        const iterCount = typeof state.iterationCount === "number" ? state.iterationCount : 0;
-        const capApproved = state.iterationCapApproved === true;
-        if (iterCount >= 2 && !capApproved) {
+        const iterCount = loopCount(state, "iterationCount", engineFacts);
+        if (iterCount >= 2 && engineFacts.capApproved !== true) {
             return {
-                error: `Design iteration cap reached (iterationCount: ${iterCount}). The skeptic-on-output has failed ${iterCount} time(s) without resolution. Call approval_checkpoint with workflow_type: "design", workflow_step: 4 to get a pncoreHumanGateTicket, then call workflow_step again with state including iterationCapApproved: true and the ticket. This aligns with the 3 failed attempts rule in pn-skeptic-challenge (iterationCount 2 = 3 build attempts: initial + first retry + second retry after approval).`,
+                capReached: true,
+                error: `Design iteration cap reached (iterationCount: ${iterCount}). The skeptic-on-output has failed ${iterCount} time(s) without resolution. Call approval_checkpoint with workflow_type: "design", workflow_step: 4 and run_id to get a pncoreHumanGateTicket, then call workflow_step again with the ticket in state. The engine consumes one ticket per extra cycle. This aligns with the 3 failed attempts rule in pn-skeptic-challenge (iterationCount 2 = 3 build attempts: initial + first retry + second retry after approval).`,
             };
         }
         const nextCount = iterCount + 1;
         return withTierHint({
-            instruction: `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("design", 3, state) with the existing plan/skepticPassed/skepticVerdict/assetsComplete fields, clear buildComplete from state, and set iterationCount: ${nextCount}. After rebuilding, run get_skill("pn-render-verify") if the deliverable is visual, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("design", 4, state) with the new skepticOutputPassed and skepticOutputVerdict.` +
+            instruction: `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("design", 3, state) with the existing plan/skepticPassed/skepticVerdict/assetsComplete fields, clear buildComplete from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") if the deliverable is visual, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("design", 4, state) with the new skepticOutputPassed and skepticOutputVerdict.` +
                 HANDOFF_AFTER_STEP,
             nextStep: 3,
             requiredInputs: def.requiredFromState,
@@ -1404,16 +1418,16 @@ export function getWorkflowStep(workflowType, step, state) {
     }
     // unreal_feature step 3: when skeptic-on-output failed, loop back to build or gate on approval
     if (workflowType === "unreal_feature" && step === 3 && state.skepticOutputPassed === false) {
-        const iterCount = typeof state.iterationCount === "number" ? state.iterationCount : 0;
-        const capApproved = state.iterationCapApproved === true;
-        if (iterCount >= 2 && !capApproved) {
+        const iterCount = loopCount(state, "iterationCount", engineFacts);
+        if (iterCount >= 2 && engineFacts.capApproved !== true) {
             return {
-                error: `Engine_feature (unreal) iteration cap reached (iterationCount: ${iterCount}). The skeptic-on-output has failed ${iterCount} time(s) without resolution. Call approval_checkpoint with workflow_type: "engine_feature", workflow_step: 3, and run_id to get a pncoreHumanGateTicket, then call workflow_step again with state including engine: "unreal", iterationCapApproved: true, and the ticket. This aligns with the 3 failed attempts rule in pn-skeptic-challenge (iterationCount 2 = 3 build attempts: initial + first retry + second retry after approval).`,
+                capReached: true,
+                error: `Engine_feature (unreal) iteration cap reached (iterationCount: ${iterCount}). The skeptic-on-output has failed ${iterCount} time(s) without resolution. Call approval_checkpoint with workflow_type: "engine_feature", workflow_step: 3, and run_id to get a pncoreHumanGateTicket, then call workflow_step again with state including engine: "unreal" and the ticket. The engine consumes one ticket per extra cycle. This aligns with the 3 failed attempts rule in pn-skeptic-challenge (iterationCount 2 = 3 build attempts: initial + first retry + second retry after approval).`,
             };
         }
         const nextCount = iterCount + 1;
         return withTierHint({
-            instruction: `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "unreal" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete from state, and set iterationCount: ${nextCount}. After rebuilding, run get_skill("pn-render-verify") with the UE 5.7 appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "unreal" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
+            instruction: `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "unreal" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") with the UE 5.7 appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "unreal" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
                 HANDOFF_AFTER_STEP,
             nextStep: 2,
             requiredInputs: def.requiredFromState,
@@ -1437,16 +1451,16 @@ export function getWorkflowStep(workflowType, step, state) {
             }, workflowType, step, state, { tier: "premium", rationale: "Synthesize failure-mode and alternative thesis directions." });
         }
         if (verdict === "Weak") {
-            const iterCount = typeof state.discussionIterations === "number" ? state.discussionIterations : 0;
-            const capApproved = state.iterationCapApproved === true;
-            if (iterCount >= 2 && !capApproved) {
+            const iterCount = loopCount(state, "discussionIterations", engineFacts);
+            if (iterCount >= 2 && engineFacts.capApproved !== true) {
                 return {
-                    error: `Business_strategy discussion cap reached (discussionIterations: ${iterCount}). The pressure-test has returned Weak ${iterCount} time(s). Call approval_checkpoint with workflow_type: "business_strategy", workflow_step: 5 to get a pncoreHumanGateTicket, then call workflow_step again with state including iterationCapApproved: true and the ticket to continue the grill loop.`,
+                    capReached: true,
+                    error: `Business_strategy discussion cap reached (discussionIterations: ${iterCount}). The pressure-test has returned Weak ${iterCount} time(s). Call approval_checkpoint with workflow_type: "business_strategy", workflow_step: 5 and run_id to get a pncoreHumanGateTicket, then call workflow_step again with the ticket in state to continue the grill loop. The engine consumes one ticket per extra cycle.`,
                 };
             }
             const nextCount = iterCount + 1;
             return withTierHint({
-                instruction: `Pressure-test returned Weak (iteration ${nextCount} of 2 before approval required). The scorecard shows gaps — address the weakest rows in grill. Return to grill: call workflow_step("business_strategy", 4, state) with grillComplete: false, keep all prior state fields, and set discussionIterations: ${nextCount}. After grill resolves the gaps, re-run pressure-test (step 5) with updated evidence.` +
+                instruction: `Pressure-test returned Weak (iteration ${nextCount} of 2 before approval required). The scorecard shows gaps — address the weakest rows in grill. Return to grill: call workflow_step("business_strategy", 4, state) with grillComplete: false, keep all prior state fields.${LOOP_COUNT_NOTE("discussionIterations", nextCount)} After grill resolves the gaps, re-run pressure-test (step 5) with updated evidence.` +
                     HANDOFF_AFTER_STEP,
                 nextStep: 4,
                 requiredInputs: def.requiredFromState,
@@ -1680,16 +1694,16 @@ export function getWorkflowStep(workflowType, step, state) {
     }
     // godot_feature step 3: when skeptic-on-output failed, loop back to build or gate on approval
     if (workflowType === "godot_feature" && step === 3 && state.skepticOutputPassed === false) {
-        const iterCount = typeof state.iterationCount === "number" ? state.iterationCount : 0;
-        const capApproved = state.iterationCapApproved === true;
-        if (iterCount >= 2 && !capApproved) {
+        const iterCount = loopCount(state, "iterationCount", engineFacts);
+        if (iterCount >= 2 && engineFacts.capApproved !== true) {
             return {
-                error: `Engine_feature (godot) iteration cap reached (iterationCount: ${iterCount}). The skeptic-on-output has failed ${iterCount} time(s) without resolution. Call approval_checkpoint with workflow_type: "engine_feature", workflow_step: 3, and run_id to get a pncoreHumanGateTicket, then call workflow_step again with state including engine: "godot", iterationCapApproved: true, and the ticket. This aligns with the 3 failed attempts rule in pn-skeptic-challenge (iterationCount 2 = 3 build attempts: initial + first retry + second retry after approval).`,
+                capReached: true,
+                error: `Engine_feature (godot) iteration cap reached (iterationCount: ${iterCount}). The skeptic-on-output has failed ${iterCount} time(s) without resolution. Call approval_checkpoint with workflow_type: "engine_feature", workflow_step: 3, and run_id to get a pncoreHumanGateTicket, then call workflow_step again with state including engine: "godot" and the ticket. The engine consumes one ticket per extra cycle. This aligns with the 3 failed attempts rule in pn-skeptic-challenge (iterationCount 2 = 3 build attempts: initial + first retry + second retry after approval).`,
             };
         }
         const nextCount = iterCount + 1;
         return withTierHint({
-            instruction: `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "godot" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete from state, and set iterationCount: ${nextCount}. After rebuilding, run get_skill("pn-render-verify") with the Godot appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "godot" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
+            instruction: `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "godot" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") with the Godot appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "godot" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
                 HANDOFF_AFTER_STEP,
             nextStep: 2,
             requiredInputs: def.requiredFromState,
