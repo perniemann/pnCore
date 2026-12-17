@@ -9,7 +9,13 @@ The page operates in either of two modes, transparently:
 - **Live**: when served by the local dashboard server (`npm run dashboard`), the page hydrates from `/api/snapshot` on load and on the **Refresh** button. The header shows a `LIVE` pill. Numbers reflect the current state of the filesystem and `bench/REPORT.md` (generate with `npm run bench:write`) at the moment of fetch.
 - **Static**: when opened via `file://` (no server), the page renders the inline snapshot baked into the HTML. The header shows a `STATIC` pill. Refresh button still works but will fall back to the inline values if the fetch fails.
 
-The inline snapshot is regenerated whenever an agent re-runs the dashboard plan, so it is never far behind reality. **Last static snapshot: 2026-11-22** (inventory aligned to MCP `list_*` + filesystem; alwaysApply tokens live-estimated from rules; MCP description tokens and W1/W3 need `bench/REPORT.md`).
+The inline snapshot changes only when an agent re-runs the dashboard plan, so it ages between runs. Inventory comes from MCP `list_*` and the filesystem; alwaysApply tokens are estimated from rules; MCP description tokens and W1/W3 need `bench/REPORT.md`.
+
+<!-- pn:generated:dashboard-snapshot -->
+
+**Last static snapshot: 2026-11-22.** Live mode shows current numbers; the static page shows this date.
+
+<!-- /pn:generated:dashboard-snapshot -->
 
 ## How to use
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Runs deterministic PR gates: CHANGELOG/version policy + doc structure.
+ * Runs deterministic PR gates: CHANGELOG/version policy, doc structure, doc-section review.
  * Used by .github/workflows/pn-gates.yml (check name: pn-gates).
  */
 import { spawnSync } from "child_process";
@@ -10,7 +10,11 @@ import { fileURLToPath } from "url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = join(__dirname, "..");
 
-const scripts = ["scripts/validate-changelog.mjs", "scripts/validate-doc-structure.mjs"];
+const scripts = [
+  "scripts/validate-changelog.mjs",
+  "scripts/validate-doc-structure.mjs",
+  "scripts/validate-doc-sections.mjs",
+];
 
 for (const script of scripts) {
   const r = spawnSync(process.execPath, [join(root, script)], {

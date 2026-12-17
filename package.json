@@ -21,6 +21,8 @@
     "check:changelog": "node scripts/validate-changelog.mjs",
     "check:doc-structure": "node scripts/validate-doc-structure.mjs",
     "check:doc-inventory": "node scripts/check-doc-inventory.mjs",
+    "check:doc-sections": "node scripts/validate-doc-sections.mjs",
+    "report:doc-staleness": "node scripts/validate-doc-sections.mjs --report",
     "check:adr-index": "node scripts/check-adr-index.mjs",
     "check:public-voice": "node scripts/check-public-voice.mjs",
     "prune:actions": "node scripts/github-actions-prune-runs.mjs",

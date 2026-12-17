@@ -50,6 +50,8 @@ pnCore moves that step list out of the chat. `workflow_step(type, index, state)`
 
 ## Install
 
+<!-- pn:reviewed 2026-12-17 -->
+
 Paste this into your agent (Cursor, Claude Code, Codex or Pi), opened in the project that should get pnCore:
 
 ```text
@@ -176,6 +178,8 @@ More prompts: [docs/how-to-use-guide.md](docs/how-to-use-guide.md).
 
 ## Workflows
 
+<!-- pn:reviewed 2026-12-17 -->
+
 <p align="center">
   <img src="docs/readme/04_full_dev_lanes.svg" width="850" alt="You start /pn-build. The MCP runs discovery and plan. On involved intent you pass the skeptic gate. Specialists build. The MCP reviews. A step only counts once its gate passes; /pn-deliver waits as the next named step.">
 </p>
@@ -223,6 +227,8 @@ After the run, `/pn-deliver` is the next named workflow if you need a handoff pa
 
 ## What changes
 
+<!-- pn:reviewed 2026-12-17 -->
+
 | Without pnCore | With pnCore |
 |-----------------|-------------|
 | One long transcript | Named steps, each with a `run_id` |
@@ -238,6 +244,8 @@ Load before a build session: `pn-core://reference/best-practices.md`, `pn-core:/
 ---
 
 ## Honest edges
+
+<!-- pn:reviewed 2026-12-17 -->
 
 | Situation | What happens | What to do |
 |-----------|--------------|------------|
