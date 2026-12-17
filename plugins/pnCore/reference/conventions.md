@@ -46,6 +46,7 @@ After **pn-skeptic-challenge**, **pn-skeptic** agent/command, or any workflow st
 **MCP `workflow_confirm` parameters for skeptic gates:**
 
 - `gate_type`: `"skeptic"` (also: `"plan"`, `"design"`, `"discovery"` for non-skeptic gates; default `"plan"`)
+- `run_id`, `workflowType`, `step`: bind the gate to the run and the step that asks it. Required under strict gate records (ADR-0033), together with `verdict`; the gate then backs one key in this run, at this or a later step.
 - `verdict`: `"proceed"` | `"revise"` | `"conditional_go"`
 - `context`: summary of verdict and must-fix items (required when `verdict` is `"revise"`)
 - `must_fix_summary`: optional short list for revise gates

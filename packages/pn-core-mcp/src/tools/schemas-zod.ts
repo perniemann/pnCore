@@ -309,6 +309,23 @@ export const workflowConfirmSchema = {
     .string()
     .optional()
     .describe("Short must-fix list for revise gates (satisfies context when gate_type=skeptic)"),
+  run_id: z
+    .string()
+    .optional()
+    .describe(
+      "run_id of the workflow run this gate belongs to. Required under strict gate records (ADR-0033): the gate then backs only this run."
+    ),
+  workflowType: workflowTypeEnum
+    .optional()
+    .describe("Workflow type the gate belongs to (required under strict gate records)"),
+  step: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "Workflow step that asks this gate (required under strict gate records); the gate backs this or a later step"
+    ),
   path: z
     .string()
     .optional()

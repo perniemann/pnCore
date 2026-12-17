@@ -40,10 +40,10 @@ Example (premium lead, parallel specialists):
 | 4 | buildComplete | skepticOutputPassed, skepticOutputVerdict |
 | 5 | skepticOutputPassed, skepticOutputVerdict | (summary; no new keys) |
 
-**State shape (design):** `{ request?, discoverySpec?, plan?, skepticPassed?, skepticVerdict?, assetsComplete?, buildComplete?, skepticOutputPassed?, skepticOutputVerdict?, iterationCount?, iterationCapApproved? }`
+**State shape (design):** `{ request?, discoverySpec?, plan?, skepticPassed?, skepticVerdict?, assetsComplete?, buildComplete?, skepticOutputPassed?, skepticOutputVerdict? }`
 
-- **iterationCount:** `number` — incremented each time step 4 returns `nextStep: 3` (skeptic-on-output failed, loop back to build). Tracks the number of unsuccessful skeptic-on-output cycles. Align with the "3 failed attempts rule" in `pn-skeptic-challenge`: 2 unsuccessful skeptic-output cycles ≈ 3 build attempts (initial + first retry + second retry after approval).
-- **iterationCapApproved:** `true` — set after a successful `approval_checkpoint` call when `iterationCount >= 2`. Pass this alongside `pncoreHumanGateTicket` to unblock further iteration. Each additional cycle requires a new approval checkpoint.
+- **Loop cap (ADR-0033):** the engine counts how often step 4 returned `nextStep: 3` (skeptic-on-output failed, loop back to build) from this run's entries in the run log. After 2 loop-backs each further cycle needs a `pncoreHumanGateTicket` from `approval_checkpoint` (`workflow_type: "design"`, `workflow_step: 4`, matching `run_id`); the engine consumes one ticket per cycle. Align with the "3 failed attempts rule" in `pn-skeptic-challenge`: 2 unsuccessful skeptic-output cycles ≈ 3 build attempts.
+- **iterationCount:** `number`, read only when the run log is off (`PNCORE_RUN_LOG=""`); with the log on, a state counter is ignored. `iterationCapApproved` was retired in ADR-0033: no state key passes a cap.
 
 ---
 
@@ -67,7 +67,7 @@ To enter step 5, state must contain either `specialistsComplete === true` or `ta
 
 - **includeGenerativeMedia:** `boolean` — captured at step 0 from the pinned discovery question ("Does this run involve generative media beyond standard UI placeholders — campaigns, film, ComfyUI/T2V pipelines?"). When `true`, step 3 includes `pn-generative-media-director` in `specialistList` and step 4 MUST hand its work off to `workflow_step("media_director", 0, {})` rather than load the agent ad-hoc. No prompt-sniffing — explicit flag only.
 
-- **intent:** `"full_auto" | "design_focused" | "involved"` — from pn-new. When `"involved"`, discovery and prior-art steps enforce strict human gates (ask each section, gate on confirmation). Pass through state when advancing steps.
+- **intent:** `"full_auto" | "design_focused" | "involved"` — from pn-new. When `"involved"`, discovery and prior-art steps enforce strict human gates (ask each section, gate on confirmation). Pass through state when advancing steps. The run log records it; once a served step carried `"involved"`, every later step without it is refused (intent latch, ADR-0033).
 - **specialistList:** string[] — agent ids in order (e.g. `["pn-frontend-developer","pn-backend-developer"]`).
 - **specialistSequentialComplete:** boolean — set `true` after Phase A when step 4 returned phased instructions (group-0 specialists first); must accompany `taskResults` with a non-empty summary for every Phase A specialist before Phase B is returned.
 - **taskResults:** Record<string, string> — when step 4 returns `parallel: true` (single-shot or Phase B), required for step 5 with one entry per id in `specialistList`; value = short summary of what that specialist did. During phased flow, populate Phase A ids first, then merge Phase B ids.
@@ -203,10 +203,10 @@ Unified entry for UE and Godot. Pass **`state.engine`**: `"unreal"` or `"godot"`
 | 3 | buildComplete | skepticOutputPassed, skepticOutputVerdict |
 | 4 | skepticOutputPassed, skepticOutputVerdict | (summary; no new keys) |
 
-**Shared state keys:** `{ request?, engine, discoverySpec?, apiProbe?, plan?, skepticPassed?, skepticVerdict?, buildComplete?, skepticOutputPassed?, skepticOutputVerdict?, iterationCount?, iterationCapApproved? }`
+**Shared state keys:** `{ request?, engine, discoverySpec?, apiProbe?, plan?, skepticPassed?, skepticVerdict?, buildComplete?, skepticOutputPassed?, skepticOutputVerdict? }`
 
-- **iterationCount:** `number` — incremented each time step 3 returns `nextStep: 2` (skeptic-on-output failed). Align with the "3 failed attempts rule" in `pn-skeptic-challenge`.
-- **iterationCapApproved:** `true` — set after a successful `approval_checkpoint` (with matching **`run_id`**) when `iterationCount >= 2`.
+- **Loop cap (ADR-0033):** the engine counts how often step 3 returned `nextStep: 2` (skeptic-on-output failed) from the run log. After 2 loop-backs each further cycle consumes one `pncoreHumanGateTicket` from `approval_checkpoint` (`workflow_type: "engine_feature"`, `workflow_step: 3`, matching **`run_id`**).
+- **iterationCount:** `number`, read only when the run log is off. `iterationCapApproved` is retired (ADR-0033).
 
 ### Unreal (`engine: "unreal"`)
 
@@ -265,7 +265,7 @@ Steps 0, 3, and 4 are always `gate: "human"`. Step 4 is the mandatory delivery s
 | 7 | pressureTestVerdict | verdictLocked |
 | 8 | verdictLocked | (delivers artifacts; no new keys) |
 
-**State shape (business_strategy):** `{ mode?, repoPath?, framing?, candidates?, selectedAngle?, evidenceLogPath?, frames?, includesImplementation?, grillComplete?, discussionIterations?, iterationCapApproved?, pressureTestVerdict?, killCriteria?, firstTenCustomers?, skepticVerdict?, verdictLocked? }`
+**State shape (business_strategy):** `{ mode?, repoPath?, framing?, candidates?, selectedAngle?, evidenceLogPath?, frames?, includesImplementation?, grillComplete?, discussionIterations?, pressureTestVerdict?, killCriteria?, firstTenCustomers?, skepticVerdict?, verdictLocked? }`
 
 - **mode:** `"idea" | "codebase" | "hybrid"` — detected at step 0 or set by `--mode` flag. When `"idea"`, step 1 is skipped.
 - **repoPath:** string — set when mode is `"codebase"` or `"hybrid"`; path passed to `pn-codebase-to-strategy`.
@@ -276,8 +276,8 @@ Steps 0, 3, and 4 are always `gate: "human"`. Step 4 is the mandatory delivery s
 - **frames:** `{ market_sizing: string, comps: string, jtbd: string, biz_model: string, risks: string }` — strategic frame produced at step 3.
 - **includesImplementation:** boolean — `true` when the strategic frame contains a roadmap or implementation plan; gates step 6.
 - **grillComplete:** boolean — set `true` after each grill session at step 4; set `false` when returning to grill from pressure-test (Weak loop).
-- **discussionIterations:** number — incremented each time step 5 returns `nextStep: 4` (Weak verdict, loop back to grill). Capped at 2 before `approval_checkpoint` is required.
-- **iterationCapApproved:** `true` — set after a successful `approval_checkpoint` call when `discussionIterations >= 2`. Each additional grill cycle requires a new checkpoint.
+- **Loop cap (ADR-0033):** the engine counts how often step 5 returned `nextStep: 4` (Weak verdict, loop back to grill) from the run log. After 2 loop-backs each further grill cycle consumes one `pncoreHumanGateTicket` from `approval_checkpoint` (`workflow_type: "business_strategy"`, `workflow_step: 5`, matching `run_id`).
+- **discussionIterations:** number, read only when the run log is off. `iterationCapApproved` is retired (ADR-0033).
 - **pressureTestVerdict:** `"Strong" | "Weak" | "Pivot"` — from `pn-pressure-test` scorecard at step 5. Pivot terminates the run at step 8 (pivot-path artifact only).
 - **killCriteria:** string — conditions that would invalidate the thesis; produced at step 5.
 - **firstTenCustomers:** string — who exactly and how to reach them; produced at step 5.
@@ -487,3 +487,16 @@ When a loop advances a plan phase, cross-link `STATE.md` **Current status** with
 ## Gate audit log (optional)
 
 Use MCP tool **`gate_log_append`** to append JSON lines (default **`.pncore/gate-log.jsonl`**) with `timestamp`, `gate_type`, `workflowType`, `step`, `outcome`, optional `action_label`, and optional **`run_id`** for audit trails beyond `approval_checkpoint` and workflow run logs.
+
+## Strict gate records: binding (ADR-0033)
+
+Under strict gate records (`strictSkepticGates` on, or `intent: "involved"`), every human-gated key is a record `{ verdict, go_no_go, gate_id, confirmed_at }` from `workflow_confirm`: `skepticPassed`, `skepticOutputPassed`, `reviewComplete`, `reviewPassed`, `ipClearance`, `qcPassed`, `signOffConfirmed`, `verdictLocked`, `specConfirmed`, `planConfirmed`, `scopeConfirmed`, `routeConfirmed`. `workflow_step` refuses a record unless the gate log holds its `gate_id` with:
+
+- the same `verdict` (a gate logged without a verdict backs nothing);
+- `run_id`, `workflow_type` and `step` from the `workflow_confirm` call, matching this run and workflow type, at or before the consuming step;
+- a gate type that fits the key: `skepticPassed` and `skepticOutputPassed` need `gate_type: "skeptic"`, every other key refuses a skeptic gate;
+- single use: one `gate_id` backs one key, in the same state and across the run (the run log records `gateRecords` per step).
+
+Probe phase: with the run log on, a `probeResult` counts only after the engine served the probe phase at that step in this run, and the server measures the minutes from that entry. Once served, the probe must be answered.
+
+Limit: a `workflow_confirm` record is still invoked by the model. `approval_checkpoint` stays the hard human gate.

@@ -33,8 +33,7 @@ business_strategy.evidenceLogPath        : string  // ".pncore/workflow-handoff.
 business_strategy.frames                 : { market_sizing, comps, jtbd, biz_model, risks }
 business_strategy.includesImplementation : boolean
 business_strategy.grillComplete          : boolean
-business_strategy.discussionIterations   : number  // Weak loop counter; cap = 2
-business_strategy.iterationCapApproved   : boolean // set after approval_checkpoint when cap exceeded
+business_strategy.discussionIterations   : number  // read only when the run log is off; the engine counts Weak loops (cap = 2)
 business_strategy.pressureTestVerdict    : "Strong" | "Weak" | "Pivot"
 business_strategy.killCriteria           : string
 business_strategy.firstTenCustomers      : string
@@ -143,10 +142,10 @@ State explicitly before any option:
 ## Discussion-loop semantics (Weak verdict)
 
 When `pressureTestVerdict === "Weak"`:
-1. Increment `discussionIterations` (starting at 0).
-2. If `discussionIterations < 2`: return to grill (step 4) with `grillComplete: false`.
-3. If `discussionIterations >= 2` and `iterationCapApproved !== true`: require `approval_checkpoint`. Emit error directing user to call it with `workflow_type: "business_strategy", workflow_step: 5`.
-4. If `iterationCapApproved === true`: allow one more grill cycle; each additional cycle requires a new checkpoint.
+1. The engine counts Weak loop-backs at step 5 from the run log (ADR-0033); the model sets no counter.
+2. Fewer than 2 loop-backs: return to grill (step 4) with `grillComplete: false`.
+3. At 2 or more: the engine refuses until `approval_checkpoint` issues a `pncoreHumanGateTicket` for `workflow_type: "business_strategy", workflow_step: 5` and this `run_id`.
+4. The engine consumes one ticket per extra grill cycle; a used ticket never passes again.
 
 **Pivot terminates cleanly**: a Pivot verdict cannot be silently refined. The run ends, the pivot-path artifact ships, and the user starts a fresh run for the new thesis.
 

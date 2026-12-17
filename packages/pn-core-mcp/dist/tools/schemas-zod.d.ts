@@ -229,6 +229,25 @@ export declare const workflowConfirmSchema: {
         conditional_go: "conditional_go";
     }>>;
     readonly must_fix_summary: z.ZodOptional<z.ZodString>;
+    readonly run_id: z.ZodOptional<z.ZodString>;
+    readonly workflowType: z.ZodOptional<z.ZodEnum<{
+        design: "design";
+        full_dev: "full_dev";
+        project_kickoff: "project_kickoff";
+        prompt_optimize: "prompt_optimize";
+        frontend_audit: "frontend_audit";
+        backend_audit: "backend_audit";
+        image_create: "image_create";
+        visual_tweak: "visual_tweak";
+        game_feature: "game_feature";
+        engine_feature: "engine_feature";
+        fsi_analyst_draft: "fsi_analyst_draft";
+        business_strategy: "business_strategy";
+        media_director: "media_director";
+        feature_program: "feature_program";
+        implementation_tournament: "implementation_tournament";
+    }>>;
+    readonly step: z.ZodOptional<z.ZodNumber>;
     readonly path: z.ZodOptional<z.ZodString>;
 };
 export declare const approvalCheckpointSchema: {

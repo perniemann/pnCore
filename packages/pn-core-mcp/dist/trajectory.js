@@ -9,7 +9,7 @@
  *
  * Nothing here calls an LLM. This module is pure apart from `getWorkflowStep`.
  */
-import { getWorkflowStep, workflowSteps } from "./workflows.js";
+import { getWorkflowStep, workflowSteps, } from "./workflows.js";
 export const RUN_LOG_STATE_ENV = "PNCORE_RUN_LOG_STATE";
 export const RUN_LOG_STATE_MAX_STRING = 240;
 export const RUN_LOG_STATE_MAX_DEPTH = 6;
@@ -155,7 +155,7 @@ function sortedIds(ids) {
 export function replayTrajectory(t) {
     const mismatches = [];
     t.steps.forEach((s, index) => {
-        const r = getWorkflowStep(t.workflowType, s.step, s.state);
+        const r = getWorkflowStep(t.workflowType, s.step, s.state, s.engine ?? {});
         const push = (field, expected, actual) => mismatches.push({ index, step: s.step, field, expected, actual });
         if (isErrorExpect(s.expect)) {
             if (!("error" in r))

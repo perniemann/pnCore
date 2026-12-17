@@ -8,6 +8,7 @@ import { existsSync } from "fs";
 import { readFileTail } from "./file-tail.js";
 import {
   GATE_RECORD_KEYS,
+  SKEPTIC_GATE_KEYS,
   isSkepticGateRecord,
   strictGateRecordsRequired,
 } from "./skeptic-gate-state.js";
@@ -19,6 +20,12 @@ export type ServedStep = {
   step: number;
   nextStep: number | null;
   done: boolean;
+  ts?: string;
+  workflowPhase?: string;
+  /** Intent the run carried when this step was served (ADR-0033 latch). */
+  intent?: string;
+  /** Gate key → gate_id consumed at this step (ADR-0033 single use). */
+  gateRecords?: Record<string, string>;
 };
 
 /** Every step the run log recorded for `runId`, in file order. */
@@ -37,11 +44,23 @@ export function readServedSteps(logAbsPath: string, runId: string): ServedStep[]
     if (o.runId !== runId || typeof o.workflowType !== "string" || typeof o.step !== "number") {
       continue;
     }
+    const gateRecords =
+      o.gateRecords && typeof o.gateRecords === "object" && !Array.isArray(o.gateRecords)
+        ? Object.fromEntries(
+            Object.entries(o.gateRecords as Record<string, unknown>).filter(
+              (e): e is [string, string] => typeof e[1] === "string"
+            )
+          )
+        : undefined;
     out.push({
       workflowType: o.workflowType,
       step: o.step,
       nextStep: typeof o.nextStep === "number" ? o.nextStep : null,
       done: o.done === true,
+      ...(typeof o.ts === "string" ? { ts: o.ts } : {}),
+      ...(typeof o.workflowPhase === "string" ? { workflowPhase: o.workflowPhase } : {}),
+      ...(typeof o.intent === "string" ? { intent: o.intent } : {}),
+      ...(gateRecords ? { gateRecords } : {}),
     });
   }
   return out;
@@ -86,20 +105,33 @@ export function stepSequenceError(opts: {
     : `Step ${step} is not reachable for run ${explicitRunId}: the engine served or pointed to ${workflowType} steps [${list.join(", ")}]. Call one of those; the engine decides the next step.`;
 }
 
-export type GateLogEntry = { gate_id: string; verdict?: string };
+export type GateLogEntry = {
+  gate_id: string;
+  verdict?: string;
+  gate_type?: string;
+  run_id?: string;
+  workflow_type?: string;
+  step?: number;
+};
 
-/** gate_id → logged verdict, from the gate log workflow_confirm writes. */
-export function readGateVerdicts(gateLogAbsPath: string): Map<string, string | undefined> {
-  const out = new Map<string, string | undefined>();
+/** gate_id → logged entry, from the gate log workflow_confirm writes. */
+export function readGateEntries(gateLogAbsPath: string): Map<string, GateLogEntry> {
+  const out = new Map<string, GateLogEntry>();
   if (!existsSync(gateLogAbsPath)) return out;
   for (const line of readFileTail(gateLogAbsPath, SCAN_BYTES).split("\n")) {
     const t = line.trim();
     if (!t) continue;
     try {
       const o = JSON.parse(t) as Record<string, unknown>;
-      if (typeof o.gate_id === "string") {
-        out.set(o.gate_id, typeof o.verdict === "string" ? o.verdict : undefined);
-      }
+      if (typeof o.gate_id !== "string") continue;
+      out.set(o.gate_id, {
+        gate_id: o.gate_id,
+        ...(typeof o.verdict === "string" ? { verdict: o.verdict } : {}),
+        ...(typeof o.gate_type === "string" ? { gate_type: o.gate_type } : {}),
+        ...(typeof o.run_id === "string" ? { run_id: o.run_id } : {}),
+        ...(typeof o.workflow_type === "string" ? { workflow_type: o.workflow_type } : {}),
+        ...(typeof o.step === "number" ? { step: o.step } : {}),
+      });
     } catch {
       continue;
     }
@@ -107,25 +139,162 @@ export function readGateVerdicts(gateLogAbsPath: string): Map<string, string | u
   return out;
 }
 
+/** Gate key → gate_id for every structured gate record in state. */
+export function gateRecordIds(state: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of GATE_RECORD_KEYS) {
+    const val = state[key];
+    if (isSkepticGateRecord(val)) out[key] = val.gate_id;
+  }
+  return out;
+}
+
+export type GateBindingContext = {
+  workflowType: string;
+  step: number;
+  runId: string | undefined;
+  served: ServedStep[];
+};
+
 /**
- * Under strict gate records, every gate record in state must name a gate_id that
- * workflow_confirm logged, with the same verdict. A record the model wrote itself has no entry.
+ * Under strict gate records (ADR-0025, bound by ADR-0033), every gate record in state must name a
+ * gate_id that workflow_confirm logged for this run, this workflow type and a step at or before
+ * this one, with the same verdict and a gate type that fits the key. One gate_id backs one key:
+ * not two keys in the same state, and not a key other than the one it first backed in this run.
  */
 export function gateRecordProvenanceError(
   state: Record<string, unknown>,
-  verdicts: Map<string, string | undefined>
+  entries: Map<string, GateLogEntry>,
+  ctx: GateBindingContext
 ): string | undefined {
   if (!strictGateRecordsRequired(state)) return undefined;
+  const firstKey = new Map<string, string>();
+  for (const s of ctx.served) {
+    for (const [key, id] of Object.entries(s.gateRecords ?? {})) {
+      if (!firstKey.has(id)) firstKey.set(id, key);
+    }
+  }
+  const seen = new Map<string, string>();
   for (const key of GATE_RECORD_KEYS) {
     const val = state[key];
     if (!isSkepticGateRecord(val)) continue;
-    if (!verdicts.has(val.gate_id)) {
-      return `${key}.gate_id ${val.gate_id} was not issued by workflow_confirm (not in the gate log). Call workflow_confirm and use the gate_id it returns.`;
+    const id = val.gate_id;
+    const logged = entries.get(id);
+    if (!logged) {
+      return `${key}.gate_id ${id} was not issued by workflow_confirm (not in the gate log). Call workflow_confirm and use the gate_id it returns.`;
     }
-    const logged = verdicts.get(val.gate_id);
-    if (logged !== undefined && logged !== val.verdict) {
-      return `${key}.verdict "${val.verdict}" does not match the verdict "${logged}" logged for gate ${val.gate_id}.`;
+    if (logged.verdict === undefined) {
+      return `${key}.gate_id ${id} was logged without a verdict, so the record's verdict "${val.verdict}" cannot be checked. Call workflow_confirm with verdict set.`;
+    }
+    if (logged.verdict !== val.verdict) {
+      return `${key}.verdict "${val.verdict}" does not match the verdict "${logged.verdict}" logged for gate ${id}.`;
+    }
+    if (
+      logged.run_id === undefined ||
+      logged.workflow_type === undefined ||
+      logged.step === undefined
+    ) {
+      return `${key}.gate_id ${id} is not bound to a run: call workflow_confirm with run_id, workflowType and step.`;
+    }
+    if (ctx.runId === undefined || logged.run_id !== ctx.runId) {
+      return `${key}.gate_id ${id} was issued for run ${logged.run_id}, not run ${ctx.runId ?? "(none)"}.`;
+    }
+    if (logged.workflow_type !== ctx.workflowType) {
+      return `${key}.gate_id ${id} was issued for workflow ${logged.workflow_type}, not ${ctx.workflowType}.`;
+    }
+    if (logged.step > ctx.step) {
+      return `${key}.gate_id ${id} was issued at step ${logged.step}, after step ${ctx.step}. A gate backs only a later or the same step.`;
+    }
+    const isSkepticGate = logged.gate_type === "skeptic";
+    if (SKEPTIC_GATE_KEYS.has(key) && !isSkepticGate) {
+      return `${key} needs a skeptic gate; gate ${id} has gate_type "${logged.gate_type ?? "plan"}".`;
+    }
+    if (!SKEPTIC_GATE_KEYS.has(key) && isSkepticGate) {
+      return `${key} is not a skeptic gate key; gate ${id} is a skeptic gate. Call workflow_confirm for this gate.`;
+    }
+    const dup = seen.get(id);
+    if (dup) return `${key} and ${dup} carry the same gate_id ${id}. One gate backs one key.`;
+    seen.set(id, key);
+    const prior = firstKey.get(id);
+    if (prior && prior !== key) {
+      return `${key}.gate_id ${id} already backed ${prior} in this run. One gate backs one key.`;
     }
   }
   return undefined;
+}
+
+/**
+ * Intent latch (ADR-0033): once a served step of this run carried intent "involved", every later
+ * step must carry it too, so strict gate records cannot be switched off mid-run.
+ */
+export function intentLatchError(
+  state: Record<string, unknown>,
+  served: ServedStep[],
+  step: number
+): string | undefined {
+  if (step === 0) return undefined;
+  if (!served.some((s) => s.intent === "involved")) return undefined;
+  if (state.intent === "involved") return undefined;
+  return `Step ${step} refused: this run was served with intent "involved", which latches strict gate records for the rest of the run. Keep intent: "involved" in state.`;
+}
+
+/**
+ * Loop-backs the engine served for this run at `step`: entries whose next step went backwards.
+ * Loop caps count these, never a counter in state (ADR-0033).
+ */
+export function servedLoopBacks(served: ServedStep[], workflowType: string, step: number): number {
+  return served.filter(
+    (s) =>
+      s.workflowType === workflowType && s.step === step && s.nextStep != null && s.nextStep < step
+  ).length;
+}
+
+/**
+ * Probe binding (ADR-0033). A probeResult at the build-entry step counts only after the engine
+ * served the probe phase at that step in this run; the server measures the minutes from that
+ * entry. Once served, the probe must be answered: a call that drops probe or probeResult while
+ * the last entry at this step is the open probe phase is refused.
+ * Returns an error, or the server-measured minutes when a probeResult is present.
+ */
+export function probeBinding(opts: {
+  workflowType: string;
+  step: number;
+  probeStep: number | undefined;
+  state: Record<string, unknown>;
+  served: ServedStep[];
+  now?: number;
+}): { error: string } | { minutes: number } | null {
+  const { workflowType, step, probeStep, state, served } = opts;
+  if (probeStep === undefined || step !== probeStep) return null;
+  const atStep = served.filter((s) => s.workflowType === workflowType && s.step === step);
+  let openIdx = -1;
+  atStep.forEach((s, i) => {
+    if (s.workflowPhase === "probe" && s.nextStep === step) openIdx = i;
+  });
+  const unanswered = openIdx >= 0 && openIdx === atStep.length - 1;
+  const hasResult = state.probeResult !== undefined && state.probeResult !== null;
+  if (!hasResult || state.probe !== true) {
+    if (unanswered) {
+      return {
+        error: `Step ${step} refused: the engine served the probe phase at this step and it has no answer yet. Pass probe: true and probeResult { verdict, target, stopRule, minutes, evidence }.`,
+      };
+    }
+    return null;
+  }
+  if (openIdx < 0) {
+    return {
+      error: `Step ${step} refused: probeResult without a served probe phase. Call step ${step} with probe: true and no probeResult first; the engine serves the probe and measures its minutes.`,
+    };
+  }
+  const startedAt = Date.parse(atStep[openIdx].ts ?? "");
+  if (Number.isNaN(startedAt)) {
+    return {
+      error: `Step ${step} refused: the served probe phase has no timestamp to measure from.`,
+    };
+  }
+  // The probe ends at the first entry served after it at this step, or now when this call answers it.
+  const answered = atStep[openIdx + 1];
+  const endedAt = answered?.ts ? Date.parse(answered.ts) : Number.NaN;
+  const now = Number.isNaN(endedAt) ? (opts.now ?? Date.now()) : endedAt;
+  return { minutes: Math.max(0, Math.round(((now - startedAt) / 60_000) * 10) / 10) };
 }

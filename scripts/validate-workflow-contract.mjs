@@ -218,15 +218,30 @@ if ("error" in d4cap) {
   passed++;
 } else failed++;
 
-// design step 4: skeptic failed, iteration 2, cap approved → loop-back continues
-const d4approved = getWorkflowStep("design", 4, {
+// design step 4: a model-written iterationCapApproved never passes the cap (ADR-0033)
+const d4forged = getWorkflowStep("design", 4, {
   buildComplete: true,
   skepticOutputPassed: false,
   skepticOutputVerdict: "still failing",
   iterationCount: 2,
   iterationCapApproved: true,
-  pncoreHumanGateTicket: "ticket-test",
 });
+assert("error" in d4forged, "design step 4 ignores a model-written iterationCapApproved");
+if ("error" in d4forged) passed++;
+else failed++;
+
+// design step 4: skeptic failed, iteration 2, engine consumed a ticket → loop-back continues
+const d4approved = getWorkflowStep(
+  "design",
+  4,
+  {
+    buildComplete: true,
+    skepticOutputPassed: false,
+    skepticOutputVerdict: "still failing",
+    iterationCount: 2,
+  },
+  { capApproved: true }
+);
 assert(!("error" in d4approved), "design step 4 cap approved should return loop-back, not error");
 if (!("error" in d4approved)) {
   assert(d4approved.nextStep === 3, "design step 4 cap approved nextStep is 3");
@@ -291,16 +306,19 @@ if ("error" in uf3cap) {
   passed++;
 } else failed++;
 
-// engine_feature (unreal) step 3: cap approved → loop-back continues
-const uf3approved = getWorkflowStep("engine_feature", 3, {
-  engine: "unreal",
-  buildComplete: true,
-  skepticOutputPassed: false,
-  skepticOutputVerdict: "still failing",
-  iterationCount: 2,
-  iterationCapApproved: true,
-  pncoreHumanGateTicket: "ticket-ue-test",
-});
+// engine_feature (unreal) step 3: engine consumed a ticket → loop-back continues
+const uf3approved = getWorkflowStep(
+  "engine_feature",
+  3,
+  {
+    engine: "unreal",
+    buildComplete: true,
+    skepticOutputPassed: false,
+    skepticOutputVerdict: "still failing",
+    iterationCount: 2,
+  },
+  { capApproved: true }
+);
 assert(
   !("error" in uf3approved),
   "engine_feature unreal step 3 cap approved should return loop-back, not error"

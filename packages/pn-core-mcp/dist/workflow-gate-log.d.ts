@@ -8,9 +8,12 @@ export type WorkflowConfirmGateInput = {
     gate_type?: WorkflowGateType;
     verdict?: WorkflowGateVerdict;
     must_fix_summary?: string;
+    run_id?: string;
+    workflowType?: string;
+    step?: number;
     path?: string;
 };
-export declare function validateWorkflowConfirmGate(input: WorkflowConfirmGateInput): string | null;
+export declare function validateWorkflowConfirmGate(input: WorkflowConfirmGateInput, strict?: boolean): string | null;
 /** Keep gate log paths within process.cwd() (same policy as gate_log_append). */
 export declare function resolveUnderCwd(filePath: string, cwd?: string): {
     resolved: string;
@@ -27,6 +30,10 @@ export type WorkflowGateLogEntry = {
     options: string[];
     context?: string;
     must_fix_summary?: string;
+    /** Binding (ADR-0033): the run, workflow type and step this gate belongs to. */
+    run_id?: string;
+    workflow_type?: string;
+    step?: number;
 };
 export declare function appendWorkflowGateLog(entry: WorkflowGateLogEntry, filePath?: string, cwd?: string): {
     ok: true;

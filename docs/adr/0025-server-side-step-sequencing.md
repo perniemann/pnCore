@@ -7,7 +7,7 @@ updated: 2026-11-22
 
 ## Status
 
-Accepted
+Accepted. Amended by [ADR-0033](./0033-engine-owned-gate-inputs.md) (2026-12-17): gate records are bound to run, workflow type, step and gate type, every human-gated key is checked, a gate logged without a verdict backs nothing, and intent latches.
 
 ## Context
 

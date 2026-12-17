@@ -8,6 +8,12 @@ export type ServedStep = {
     step: number;
     nextStep: number | null;
     done: boolean;
+    ts?: string;
+    workflowPhase?: string;
+    /** Intent the run carried when this step was served (ADR-0033 latch). */
+    intent?: string;
+    /** Gate key → gate_id consumed at this step (ADR-0033 single use). */
+    gateRecords?: Record<string, string>;
 };
 /** Every step the run log recorded for `runId`, in file order. */
 export declare function readServedSteps(logAbsPath: string, runId: string): ServedStep[];
@@ -27,11 +33,54 @@ export declare function stepSequenceError(opts: {
 export type GateLogEntry = {
     gate_id: string;
     verdict?: string;
+    gate_type?: string;
+    run_id?: string;
+    workflow_type?: string;
+    step?: number;
 };
-/** gate_id → logged verdict, from the gate log workflow_confirm writes. */
-export declare function readGateVerdicts(gateLogAbsPath: string): Map<string, string | undefined>;
+/** gate_id → logged entry, from the gate log workflow_confirm writes. */
+export declare function readGateEntries(gateLogAbsPath: string): Map<string, GateLogEntry>;
+/** Gate key → gate_id for every structured gate record in state. */
+export declare function gateRecordIds(state: Record<string, unknown>): Record<string, string>;
+export type GateBindingContext = {
+    workflowType: string;
+    step: number;
+    runId: string | undefined;
+    served: ServedStep[];
+};
 /**
- * Under strict gate records, every gate record in state must name a gate_id that
- * workflow_confirm logged, with the same verdict. A record the model wrote itself has no entry.
+ * Under strict gate records (ADR-0025, bound by ADR-0033), every gate record in state must name a
+ * gate_id that workflow_confirm logged for this run, this workflow type and a step at or before
+ * this one, with the same verdict and a gate type that fits the key. One gate_id backs one key:
+ * not two keys in the same state, and not a key other than the one it first backed in this run.
  */
-export declare function gateRecordProvenanceError(state: Record<string, unknown>, verdicts: Map<string, string | undefined>): string | undefined;
+export declare function gateRecordProvenanceError(state: Record<string, unknown>, entries: Map<string, GateLogEntry>, ctx: GateBindingContext): string | undefined;
+/**
+ * Intent latch (ADR-0033): once a served step of this run carried intent "involved", every later
+ * step must carry it too, so strict gate records cannot be switched off mid-run.
+ */
+export declare function intentLatchError(state: Record<string, unknown>, served: ServedStep[], step: number): string | undefined;
+/**
+ * Loop-backs the engine served for this run at `step`: entries whose next step went backwards.
+ * Loop caps count these, never a counter in state (ADR-0033).
+ */
+export declare function servedLoopBacks(served: ServedStep[], workflowType: string, step: number): number;
+/**
+ * Probe binding (ADR-0033). A probeResult at the build-entry step counts only after the engine
+ * served the probe phase at that step in this run; the server measures the minutes from that
+ * entry. Once served, the probe must be answered: a call that drops probe or probeResult while
+ * the last entry at this step is the open probe phase is refused.
+ * Returns an error, or the server-measured minutes when a probeResult is present.
+ */
+export declare function probeBinding(opts: {
+    workflowType: string;
+    step: number;
+    probeStep: number | undefined;
+    state: Record<string, unknown>;
+    served: ServedStep[];
+    now?: number;
+}): {
+    error: string;
+} | {
+    minutes: number;
+} | null;
