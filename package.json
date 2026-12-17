@@ -10,7 +10,7 @@
     "pn-core-install": "scripts/install-to-project.mjs"
   },
   "scripts": {
-    "validate": "npm run format:check && node scripts/validate-parallel.mjs && node scripts/validate-workflow-contract.mjs && node scripts/validate-skill-schema.mjs && node scripts/validate-skeptic-gates.mjs && node scripts/check-doc-inventory.mjs",
+    "validate": "npm run format:check && node scripts/validate-parallel.mjs && node scripts/validate-workflow-contract.mjs && node scripts/validate-skill-schema.mjs && node scripts/validate-skeptic-gates.mjs && node scripts/check-doc-inventory.mjs && node scripts/sync-docs.mjs --check",
     "validate:skill-security": "node scripts/validate-skill-security.mjs",
     "report:gates": "node scripts/report-gates.mjs",
     "check:content-sync": "node scripts/check-content-plugin-sync.mjs",
@@ -33,9 +33,10 @@
     "test": "npm run test --prefix packages/pn-core-mcp",
     "test:coverage": "npm run test:coverage --prefix packages/pn-core-mcp",
     "test:scripts": "node --test scripts/__tests__/*.test.mjs",
-    "test:full": "npm run lint && npm run sync:content && npm run build:mcp && npm run test:coverage && npm run test:scripts && npm run smoke:npx-mcp && npm run validate",
+    "test:full": "npm run lint && node scripts/sync-docs.mjs --check && npm run sync:content && npm run build:mcp && npm run test:coverage && npm run test:scripts && npm run smoke:npx-mcp && npm run validate",
     "build:mcp": "npm install --prefix packages/pn-core-mcp --include=dev && npm run build --prefix packages/pn-core-mcp",
-    "sync:content": "node scripts/sync-content-to-plugin.mjs",
+    "sync:content": "node scripts/sync-content-to-plugin.mjs && node scripts/sync-docs.mjs",
+    "sync:docs": "node scripts/sync-docs.mjs",
     "sync:model-tables": "node scripts/sync-model-tables.mjs",
     "check:model-ids": "node scripts/check-model-ids.mjs",
     "sync:version": "node scripts/sync-version.mjs",

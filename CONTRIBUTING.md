@@ -5,6 +5,7 @@
 - **Canonical content:** `packages/pn-core-mcp/content/` (skills, commands, rules, reference). **Do not** edit the copies under `plugins/pnCore/` by hand; run `npm run sync:content` after changing canonical content.
 - **MCP server:** `packages/pn-core-mcp/`
 - **Cursor plugin:** `plugins/pnCore/` (generated/synced from content)
+- **Generated README blocks:** text between `<!-- pn:generated:<name> -->` markers is rendered from the repo by `scripts/sync-docs.mjs`. Do not edit it by hand; `npm run sync:content` regenerates it, and `test:full` fails on stale blocks before it regenerates them. Judgment prose stays outside the markers.
 
 ## Setup
 
@@ -54,7 +55,8 @@ From repo root (Node 22+):
 | `npm run setup` | Install deps, build MCP, configure git hooks |
 | `node scripts/install-consumer-gating.mjs [dir]` | Copy portable trailer `.githooks` (and `--ci` workflow) into a downstream project |
 | `npm run build:mcp` | Compile `packages/pn-core-mcp` |
-| `npm run sync:content` | Sync canonical `content/` → `plugins/pnCore/` |
+| `npm run sync:content` | Sync canonical `content/` → `plugins/pnCore/`, then regenerate README blocks |
+| `npm run sync:docs` | Regenerate README blocks only (`--check` fails on stale blocks) |
 | `npm run validate` | Format check + plugin/workflow/skill validators |
 | `npm run test:full` | CI parity: lint, sync, build, coverage, script tests, npx smoke, validate |
 | `npm run mcp-config:portable` | Contributor convenience: write npx git entry to `~/.cursor/mcp.json` |

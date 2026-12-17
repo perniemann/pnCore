@@ -12,7 +12,11 @@ pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, an
 
 It runs named workflows through a deterministic `workflow_step` engine: discovery, plan, build, review on `full_dev`; design, audits, assets, and deliver as other types, backed by skills, agents, rules, and `pn-core://` resources, not a folder of prompts.
 
+<!-- pn:generated:catalog -->
+
 **Catalog:** 141 skills, 9 public agents + 6 internal orchestration agents, 29 visible slash palette files (28 under **`pn`** submenu + **`/pn`** stub) + 18 palette-hidden surgical commands (47 command files total), 25 MCP tools, 15 workflow types, plus `pn-core://` resources and prompts.
+
+<!-- /pn:generated:catalog -->
 
 ---
 
@@ -190,7 +194,11 @@ Call `list_workflow_types` for live step counts.
 | Competing implementations (2–3 worktrees) | `implementation_tournament` | `/pn-best-of-n` (`bestOfN.enabled: true`) | `workflow_step("implementation_tournament", 0, {})` |
 | Multi-slice hierarchical build | `feature_program` | `/pn-program` (preview; `featureProgram: true`) | `workflow_step("feature_program", 0, {})` |
 
-Also on the engine: `visual_tweak`, `prompt_optimize`, `game_feature`, `engine_feature` (Unreal / Godot), `fsi_analyst_draft`, `media_director`. Full table and aliases: `list_workflow_types`.
+<!-- pn:generated:engine-extras -->
+
+Also on the engine: `prompt_optimize`, `visual_tweak`, `game_feature`, `engine_feature` (Unreal / Godot), `fsi_analyst_draft`, `media_director`. Full table and aliases: `list_workflow_types`.
+
+<!-- /pn:generated:engine-extras -->
 
 ### Example: `full_dev`
 
