@@ -1,0 +1,56 @@
+# Monthly sweep: hand-written doc sections past their review age, and an aged dashboard snapshot.
+# Opens one issue, or comments on the open one. It never edits docs: a person or an agent
+# re-reads the section, then updates it or bumps its <!-- pn:reviewed --> stamp in a PR.
+name: Doc staleness
+
+on:
+  schedule:
+    # First of the month, 05:41 UTC
+    - cron: "41 5 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+
+      # validate-doc-sections.mjs --report uses Node builtins only; no install needed.
+
+      - name: Report stale sections
+        id: report
+        run: |
+          set -euo pipefail
+          node scripts/validate-doc-sections.mjs --report | tee report.txt
+          if grep -q '^- ' report.txt; then echo "stale=true" >> "$GITHUB_OUTPUT"; else echo "stale=false" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Open or update the issue
+        if: steps.report.outputs.stale == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Docs past review age"
+          {
+            echo "Sections and snapshots past their age limit on $(date -u +%F):"
+            echo
+            grep '^- ' report.txt
+            echo
+            echo "Re-read each one. Update it, or bump its \`<!-- pn:reviewed -->\` stamp if it still holds. Limits live in \`scripts/doc-sections.json\`."
+          } > body.md
+          existing=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq ".[] | select(.title == \"$title\") | .number" | head -n1)
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body-file body.md
+          else
+            gh issue create --title "$title" --body-file body.md
+          fi
