@@ -25,8 +25,8 @@ export declare const workflowGateTypeEnum: z.ZodOptional<z.ZodEnum<{
 }>>;
 export declare const workflowGateVerdictEnum: z.ZodOptional<z.ZodEnum<{
     proceed: "proceed";
-    revise: "revise";
     conditional_go: "conditional_go";
+    revise: "revise";
 }>>;
 export declare const healthSchema: {};
 export declare const projectContextSchema: {
@@ -225,8 +225,8 @@ export declare const workflowConfirmSchema: {
     }>>;
     readonly verdict: z.ZodOptional<z.ZodEnum<{
         proceed: "proceed";
-        revise: "revise";
         conditional_go: "conditional_go";
+        revise: "revise";
     }>>;
     readonly must_fix_summary: z.ZodOptional<z.ZodString>;
     readonly run_id: z.ZodOptional<z.ZodString>;
