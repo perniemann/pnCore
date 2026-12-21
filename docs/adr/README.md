@@ -7,7 +7,7 @@ Nygard ADRs live in this directory. Numbers are monotonic and never reused. Take
 - [0001 record-architecture-decisions](./0001-record-architecture-decisions.md): adopt Nygard ADRs in `docs/adr/`, four-digit monotonic numbers
 - [0002 skill-rule-audit-cadence](./0002-skill-rule-audit-cadence.md): quarterly audit of philosophy skills, always-apply rules and the main references; findings in `docs/refs/audit-YYYY-Qn.md`
 - [0003 governance-without-agp-protocol](./0003-governance-without-agp-protocol.md): AGP ideas used descriptively only; no second protocol layer; governance stays repo, CI and MCP with human gates
-- [0004 business-strategy-workflow](./0004-business-strategy-workflow.md): `business_strategy` workflow type, nine steps with skeptic gates
+- [0004 business-strategy-workflow](./0004-business-strategy-workflow.md): `business_strategy` workflow type, nine steps with skeptic gates; amended 2026-12-21: idea mode, the verdict and the skeptic step are routed in code
 - [0005 design-skill-taste-parity](./0005-design-skill-taste-parity.md): design intent and marketing ship gate as references, not mega-skills
 - [0006 best-of-n-pilot-skill-only](./0006-best-of-n-pilot-skill-only.md): best-of-N tournament: skill-only pilot, then `implementation_tournament` behind the `bestOfN` flag
 - [0007 retired](./0007-retired.md): retired: a PM-router draft that never merged; do not reuse

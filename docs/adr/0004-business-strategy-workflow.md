@@ -1,13 +1,13 @@
 ---
 title: "ADR-0004: Business strategy workflow"
-updated: 2026-05-15
+updated: 2026-12-21
 ---
 
 # ADR-0004: Business strategy workflow
 
 ## Status
 
-Accepted
+Accepted. Amended 2026-12-21 (war-room item WR-39): the conditional steps and the verdict are routed in code, see [Amendment: routing in code](#amendment-routing-in-code-2026-12-21).
 
 ## Context
 
@@ -122,6 +122,23 @@ The evidence gate at step 5 reads the log via `workflow_handoff_read` and blocks
 | `packages/pn-core-mcp/content/reference/templates/business-strategy-brief.md.template` | Machine-facing digest template |
 | `packages/pn-core-mcp/content/reference/templates/business-strategy-brief.html.template` | Human-facing HTML brief template |
 | `docs/companion-mcp-catalog.md` | Business Strategy Companions section |
+
+## Amendment: routing in code (2026-12-21)
+
+This ADR left routing to instruction text. Three paths failed.
+
+- **Idea mode did not run as written.** Step 0 told the caller to go to step 2 while returning `nextStep: 1`. Since [ADR-0025](./0025-server-side-step-sequencing.md) the engine refuses a step it did not point to, so the documented path ended in `INVALID_STATE`.
+- **The skeptic step was optional for everyone.** Step 7 never looked at `skepticVerdict`, so a brief with an implementation plan reached the lock without it.
+- **A Weak or Pivot verdict passed.** Step 5 told the caller to submit the verdict to step 6, but the Weak and Pivot routes live in step 5. A caller that followed the text skipped both, and the loop cap with them.
+
+The engine now routes them:
+
+1. Step 1 with `mode: "idea"` returns `nextStep: 2`. Step 0 does the same when `mode` is already in state. `mode` outside `idea`, `codebase`, `hybrid` is refused.
+2. Step 5 returns `nextStep: 5` until it receives `pressureTestVerdict`, then routes: `Weak` to 4, `Pivot` to the end of the run, `Strong` to 6 when `includesImplementation` is `true`, else to 7. Any other verdict is refused.
+3. Steps 6 to 8 refuse every verdict but `Strong`. With `includesImplementation: true`, steps 7 and 8 also refuse a `skepticVerdict` other than `proceed` or `conditional_go`. The value `skipped` is retired.
+4. A test reads every step instruction and fails when one names a later step the step table does not point to, or tells the caller to skip a step.
+
+Limit: `mode`, `includesImplementation` and both verdicts are still values the model writes. The engine decides what follows from them; it does not prove them (WR-2).
 
 ## Consequences
 

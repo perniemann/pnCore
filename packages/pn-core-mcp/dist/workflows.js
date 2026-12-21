@@ -8,7 +8,7 @@ import { disposeVerifyEnabled, loadBestOfNFeatures, loadFeatures, typedEnvelopes
 import { applyTournamentDisposeVerify } from "./dispose-verify-bind.js";
 import { validateTaskResults } from "./specialist-envelopes.js";
 import { fullDevAcceptance } from "./delivery-acceptance.js";
-import { applySkepticGateStateChecks, ipClearanceError } from "./skeptic-gate-state.js";
+import { applySkepticGateStateChecks, ipClearanceError, isSkepticGateRecord, } from "./skeptic-gate-state.js";
 import { debug } from "./debug.js";
 import { applyOrchestrationLead } from "./orchestration-lead.js";
 import { detectHarness } from "./harness.js";
@@ -635,19 +635,21 @@ const fsiAnalystDraftSteps = [
 // Spine: framing → codebase-intake (conditional) → evidence → strategic-frame →
 //        grill → pressure-test → skeptic (conditional) → verdict-lock → deliver.
 // Step 5 loops back to grill on Weak verdict (cap=2, then approval_checkpoint).
-// Step 5 jumps directly to step 8 on Pivot verdict.
-// Step 6 is skipped when state.includesImplementation !== true.
+// Step 5 ends the run on a Pivot verdict.
+// All routing lives in getWorkflowStep, never in instruction text: idea mode passes step 1,
+// step 5 answers nextStep 5 until it has a verdict, and a Strong verdict goes to step 6 only when
+// state.includesImplementation === true, else to step 7.
 const businessStrategySteps = [
     // Step 0: Framing and mode detect
     {
-        instruction: "Load get_skill('pn-business-strategy-orchestration'). Ask the user to describe their idea, codebase, or hybrid input. Detect mode: 'idea' if no repo path is provided; 'codebase' if a repo path is given (--from-repo or user provides one); 'hybrid' only when user explicitly requests. Collect: problem statement, target audience, initial hypotheses (1–3). Produce framing: { problem, audience, hypotheses[] }. When mode is 'idea', call workflow_step(step=2) and skip step 1. Otherwise call workflow_step(step=1) with state: { mode, repoPath, framing }.",
+        instruction: "Load get_skill('pn-business-strategy-orchestration'). Ask the user to describe their idea, codebase, or hybrid input. Detect mode: 'idea' if no repo path is provided; 'codebase' if a repo path is given (--from-repo or user provides one); 'hybrid' only when user explicitly requests. Collect: problem statement, target audience, initial hypotheses (1–3). Produce framing: { problem, audience, hypotheses[] }. Call workflow_step(step=1) with state: { mode, repoPath, framing }; the engine routes idea mode past codebase intake.",
         gate: "human",
         nextStep: 1,
         requiredFromState: [],
     },
-    // Step 1: Codebase intake (skip when mode === "idea")
+    // Step 1: Codebase intake (idea mode is routed to step 2 in getWorkflowStep)
     {
-        instruction: "Conditional step — skip when state.mode === 'idea' (call workflow_step(step=2) directly). Load get_skill('pn-codebase-to-strategy'). Run codebase analysis on state.repoPath. Produce N≤3 candidate strategic angles, each: { id, icp, value_prop_sentence, monetization_hypothesis, evidence_refs[file:line] }. Present candidates. Use workflow_confirm with option to select one candidate id. After user selects, call workflow_step(step=2) with state: { candidates, selectedAngle }.",
+        instruction: "Load get_skill('pn-codebase-to-strategy'). Run codebase analysis on state.repoPath. Produce N≤3 candidate strategic angles, each: { id, icp, value_prop_sentence, monetization_hypothesis, evidence_refs[file:line] }. Present candidates. Use workflow_confirm with option to select one candidate id. After user selects, call workflow_step(step=2) with state: { candidates, selectedAngle }.",
         gate: "human",
         nextStep: 2,
         requiredFromState: ["mode", "framing"],
@@ -663,7 +665,7 @@ const businessStrategySteps = [
     },
     // Step 3: Strategic frame (five dimensions)
     {
-        instruction: "Build the strategic frame across five dimensions: (1) market_sizing — TAM/SAM/SOM with citations; (2) comps — competition as today's behavior (a spreadsheet IS a competitor), not just named tools; (3) jtbd — jobs-to-be-done, switching triggers, progress milestones; (4) biz_model — revenue model, pricing hypothesis, unit economics; (5) risks — top 3 fatal flaws and kill criteria. Append evidence entries for each claim via workflow_handoff_append. If the frame contains a roadmap or implementation plan, set includesImplementation: true. Call workflow_step(step=4) with state: { frames: { market_sizing, comps, jtbd, biz_model, risks }, includesImplementation }.",
+        instruction: "Build the strategic frame across five dimensions: (1) market_sizing — TAM/SAM/SOM with citations; (2) comps — competition as today's behavior (a spreadsheet IS a competitor), not just named tools; (3) jtbd — jobs-to-be-done, switching triggers, progress milestones; (4) biz_model — revenue model, pricing hypothesis, unit economics; (5) risks — top 3 fatal flaws and kill criteria. Append evidence entries for each claim via workflow_handoff_append. Set includesImplementation: true when the frame contains a roadmap or implementation plan, else false; it decides whether the skeptic step runs. Call workflow_step(step=4) with state: { frames: { market_sizing, comps, jtbd, biz_model, risks }, includesImplementation }.",
         gate: "model",
         nextStep: 4,
         requiredFromState: ["evidenceLogPath"],
@@ -681,16 +683,16 @@ const businessStrategySteps = [
     },
     // Step 5: Pressure-test verdict
     {
-        instruction: "Load get_skill('pn-pressure-test'). Apply the 6-row scorecard (pain intensity, buyer clarity, urgency, differentiation, speed to validate, founder advantage) to the framing + evidence log. Call workflow_run_query({ run_id, kinds: ['handoff'] }) and verify each scorecard row has ≥1 evidence entry tagged to that row. If any row has zero entries, do not lock verdict — return to grill (set grillComplete: false and call workflow_step(step=4)). When evidence gate passes, output verdict: Strong / Weak / Pivot, plus killCriteria and firstTenCustomers. Call workflow_step(step=6) with state: { pressureTestVerdict, killCriteria, firstTenCustomers }.",
+        instruction: "Load get_skill('pn-pressure-test'). Apply the 6-row scorecard (pain intensity, buyer clarity, urgency, differentiation, speed to validate, founder advantage) to the framing + evidence log. Call workflow_run_query({ run_id, kinds: ['handoff'] }) and verify each scorecard row has ≥1 evidence entry tagged to that row. If any row has zero entries, do not lock verdict — return to grill (set grillComplete: false and call workflow_step(step=4)). When evidence gate passes, output verdict: Strong / Weak / Pivot, plus killCriteria and firstTenCustomers. After the user confirms the verdict, call workflow_step(step=5) again with state: { pressureTestVerdict: 'Strong' | 'Weak' | 'Pivot', killCriteria, firstTenCustomers, includesImplementation }. The engine routes on the verdict; do not call a later step yourself.",
         gate: "human",
-        nextStep: 6,
+        nextStep: 5,
         requiredFromState: ["grillComplete"],
         modelTier: "premium_thinking",
         tierRationale: "6-row scorecard verdict against evidence — high-stakes verdict.",
     },
-    // Step 6: Skeptic challenge (conditional on includesImplementation)
+    // Step 6: Skeptic challenge (step 5 routes here only when includesImplementation === true)
     {
-        instruction: "Conditional step — skip when state.includesImplementation !== true (call workflow_step(step=7) directly with state: { skepticVerdict: 'skipped' }). Load get_skill('pn-skeptic-challenge'). Run skeptic challenge on the implementation plan or roadmap in the strategic frame. Output: proceed or revise. Set skepticVerdict. After user confirms, call workflow_step(step=7) with state: { skepticVerdict }.",
+        instruction: "Load get_skill('pn-skeptic-challenge'). Run skeptic challenge on the implementation plan or roadmap in the strategic frame. Output: proceed, conditional_go or revise. On revise, change the plan in frames and run the skeptic again at this step; step 7 refuses a revise verdict. After user confirms, call workflow_step(step=7) with state: { skepticVerdict: 'proceed' | 'conditional_go' }.",
         gate: "human",
         nextStep: 7,
         requiredFromState: ["pressureTestVerdict"],
@@ -699,7 +701,7 @@ const businessStrategySteps = [
     },
     // Step 7: Verdict lock + user spot-check
     {
-        instruction: "Verdict lock gate. Call workflow_run_query({ run_id, kinds: ['handoff'] }) to surface the evidence log. Present the evidence count per scorecard row and per companion source. Use workflow_confirm with three options: 'confirm' (lock verdict, proceed to delivery), 'revise' (send specific rows back to grill — call workflow_step(step=4) with grillComplete: false), 'audit' (render N=3 random evidence citations with verbatim quotes for side-by-side inspection, then return to this step). State explicitly to the user: 'This workflow guarantees auditable evidence, not absolute truth — citation truthfulness depends on your spot-check here.' After user confirms, call workflow_step(step=8) with state: { verdictLocked: <gate record from workflow_confirm> }.",
+        instruction: "Verdict lock gate. Call workflow_run_query({ run_id, kinds: ['handoff'] }) to surface the evidence log. Present the evidence count per scorecard row and per companion source. Use workflow_confirm with three options: 'confirm' (lock verdict, proceed to delivery), 'revise' (send specific rows back to grill — call workflow_step(step=4) with grillComplete: false, and drop pressureTestVerdict and skepticVerdict from state), 'audit' (render N=3 random evidence citations with verbatim quotes for side-by-side inspection, then return to this step). State explicitly to the user: 'This workflow guarantees auditable evidence, not absolute truth — citation truthfulness depends on your spot-check here.' After user confirms, call workflow_step(step=8) with state: { verdictLocked: <gate record from workflow_confirm> }.",
         gate: "human",
         nextStep: 8,
         requiredFromState: ["pressureTestVerdict"],
@@ -711,7 +713,7 @@ const businessStrategySteps = [
             " Do not call workflow_step again.",
         gate: "model",
         nextStep: 8,
-        requiredFromState: ["verdictLocked"],
+        requiredFromState: ["pressureTestVerdict", "verdictLocked"],
     },
 ];
 /**
@@ -1143,6 +1145,35 @@ export function briefStep0(workflowType, state) {
             HANDOFF_AFTER_STEP,
     };
 }
+const STRATEGY_MODES = ["idea", "codebase", "hybrid"];
+const STRATEGY_VERDICTS = ["Strong", "Weak", "Pivot"];
+/**
+ * business_strategy entry checks (ADR-0004 amendment, 2026-12-21). The routing keys are closed
+ * enums, so an unknown value is refused instead of falling through to the default route, and the
+ * steps after the verdict need the values that route to them. They hold with the run log off too,
+ * where step sequencing does not run.
+ */
+function strategyRouteError(step, state) {
+    const mode = state.mode;
+    if (step <= 1 && mode != null && !STRATEGY_MODES.includes(mode)) {
+        return `Step ${step} blocked: mode must be one of ${STRATEGY_MODES.join(", ")}; got ${JSON.stringify(mode)}.`;
+    }
+    const verdict = state.pressureTestVerdict;
+    if (step === 5 && verdict != null && !STRATEGY_VERDICTS.includes(verdict)) {
+        return `Step 5 blocked: pressureTestVerdict must be one of ${STRATEGY_VERDICTS.join(", ")}; got ${JSON.stringify(verdict)}.`;
+    }
+    if (step >= 6 && verdict !== "Strong") {
+        return `Step ${step} blocked: pressureTestVerdict is ${JSON.stringify(verdict)}. Only a Strong verdict passes step 5; call step 5 with the verdict and the engine routes it.`;
+    }
+    if (step >= 7 && state.includesImplementation === true) {
+        const v = state.skepticVerdict;
+        const skeptic = isSkepticGateRecord(v) ? v.verdict : v;
+        if (skeptic !== "proceed" && skeptic !== "conditional_go") {
+            return `Step ${step} blocked: includesImplementation is true and skepticVerdict is ${JSON.stringify(skeptic ?? null)}. Run step 6 and pass its verdict; only "proceed" or "conditional_go" advances.`;
+        }
+    }
+    return undefined;
+}
 export function isCapReached(r) {
     return typeof r === "object" && r !== null && r.capReached === true;
 }
@@ -1252,6 +1283,11 @@ export function getWorkflowStep(workflowType, step, state, engineFacts = {}) {
                 error: "Step 3 requires non-empty planArtifactPath (path to full plan under docs/plans/) and planSummary when strictPlanSummary is enabled (pn-core://config/features.json or PNCORE_FEATURES).",
             };
         }
+    }
+    if (workflowType === "business_strategy") {
+        const routeError = strategyRouteError(step, state);
+        if (routeError)
+            return { error: routeError };
     }
     const probe = probePhase(workflowType, step, state);
     if (probe)
@@ -1435,11 +1471,42 @@ export function getWorkflowStep(workflowType, step, state, engineFacts = {}) {
             done: false,
         }, workflowType, 2, state, { tier: "standard", rationale: "Rebuild against render-verify and skeptic findings." });
     }
+    // business_strategy steps 0 and 1: idea mode has no repository, so codebase intake is passed.
+    if (workflowType === "business_strategy" && step <= 1 && state.mode === "idea") {
+        return withTierHint({
+            ...baseResult,
+            instruction: step === 0
+                ? "Load get_skill('pn-business-strategy-orchestration'). Mode is 'idea': no repository is read. Ask the user to describe the idea. Collect: problem statement, target audience, initial hypotheses (1–3). Produce framing: { problem, audience, hypotheses[] }. Call workflow_step(step=2) with state: { mode: 'idea', framing }." +
+                    HANDOFF_AFTER_STEP
+                : "Idea mode: there is no repository to read, so codebase intake does not run. Call workflow_step(step=2) with the same state." +
+                    HANDOFF_AFTER_STEP,
+            nextStep: 2,
+            requiredInputs: steps[2].requiredFromState,
+            gate: step === 0 ? "human" : "model",
+        }, workflowType, step, state, step === 1 ? { tier: "fast", rationale: "Routing only: no intake work." } : undefined);
+    }
     // business_strategy step 5: pressure-test verdict routing
-    // Pivot → jump to step 8 (deliver pivot artifact).
+    // No verdict yet → the base instruction, with nextStep 5: the verdict comes back to this step.
+    // Pivot → the run ends with a pivot artifact.
     // Weak → loop back to step 4 (grill) with iteration cap 2, then approval_checkpoint.
+    // Strong → step 6 (skeptic) when the frame carries an implementation plan, else step 7.
     if (workflowType === "business_strategy" && step === 5) {
         const verdict = state.pressureTestVerdict;
+        if (verdict == null) {
+            return withTierHint({ ...baseResult, requiredInputs: ["pressureTestVerdict"] }, workflowType, step, state);
+        }
+        if (verdict === "Strong") {
+            const next = state.includesImplementation === true ? 6 : 7;
+            return withTierHint({
+                ...baseResult,
+                instruction: (next === 6
+                    ? "Verdict Strong. The frame carries an implementation plan, so the skeptic step runs: call workflow_step(step=6) with the same state."
+                    : "Verdict Strong. The frame carries no implementation plan, so there is nothing for the skeptic step to check: call workflow_step(step=7) with the same state.") +
+                    HANDOFF_AFTER_STEP,
+                nextStep: next,
+                requiredInputs: steps[next].requiredFromState,
+            }, workflowType, step, state, { tier: "fast", rationale: "Routing only: the verdict is in state." });
+        }
         if (verdict === "Pivot") {
             return withTierHint({
                 instruction: "Pivot verdict reached. The thesis requires a fundamental redirect — this run ends here. Deliver a pivot-path artifact: state the core assumption that failed, identify 2–3 alternative thesis directions with brief rationale for each, and recommend which to explore next. Save to docs/strategy/[slug]-strategy-pivot.md. Inform the user: start a fresh /pn-strategy run for the new thesis. Business_strategy workflow complete (Pivot path)." +
@@ -1460,7 +1527,7 @@ export function getWorkflowStep(workflowType, step, state, engineFacts = {}) {
             }
             const nextCount = iterCount + 1;
             return withTierHint({
-                instruction: `Pressure-test returned Weak (iteration ${nextCount} of 2 before approval required). The scorecard shows gaps — address the weakest rows in grill. Return to grill: call workflow_step("business_strategy", 4, state) with grillComplete: false, keep all prior state fields.${LOOP_COUNT_NOTE("discussionIterations", nextCount)} After grill resolves the gaps, re-run pressure-test (step 5) with updated evidence.` +
+                instruction: `Pressure-test returned Weak (iteration ${nextCount} of 2 before approval required). The scorecard shows gaps — address the weakest rows in grill. Return to grill: call workflow_step("business_strategy", 4, state) with grillComplete: false, drop pressureTestVerdict, and keep the other state fields.${LOOP_COUNT_NOTE("discussionIterations", nextCount)} After grill resolves the gaps, re-run pressure-test (step 5) with updated evidence.` +
                     HANDOFF_AFTER_STEP,
                 nextStep: 4,
                 requiredInputs: def.requiredFromState,

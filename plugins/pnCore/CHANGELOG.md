@@ -4,6 +4,30 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-21
+
+`business_strategy` routes in code, not in instruction text (ADR-0004 amendment). War-room item WR-39, picked by Per on 2026-12-17.
+
+### Changed
+
+- **Step 5 takes the verdict.** It returns `nextStep: 5` until `pressureTestVerdict` arrives, then routes: Weak to step 4, Pivot to the end of the run, Strong to step 6 when `includesImplementation` is `true`, else to step 7. Callers that sent the verdict to step 6 are refused and told where to send it. Under `PNCORE_REQUIRE_APPROVAL_FOR_WORKFLOWS` the verdict call is a second human-gated step and needs its own ticket.
+- **Steps 6 to 8 accept only a Strong verdict.** With `includesImplementation: true`, steps 7 and 8 also need a `skepticVerdict` of `proceed` or `conditional_go`.
+- **Unknown routing values are refused.** `mode` outside `idea`, `codebase`, `hybrid` and verdicts outside `Strong`, `Weak`, `Pivot` return `INVALID_STATE`.
+
+### Fixed
+
+- **Idea mode runs.** Step 0 told the caller to call step 2 while the engine allowed only step 1. Step 1 now returns `nextStep: 2` for `mode: "idea"`, and step 0 does when the mode is already known.
+- **Weak and Pivot verdicts no longer pass by following the instructions.** The text sent the verdict past the step that routes it, so the grill loop and its cap never ran.
+
+### Added
+
+- **Instruction routing test.** It fails when a step instruction names a later step the step table does not point to, or tells the caller to skip a step.
+- **Idea-mode trajectory fixture**, recorded through the handler with the run log on; the weak-loop fixture is re-recorded on the new route.
+
+### Removed
+
+- **`skepticVerdict: "skipped"`.** The engine does not serve step 6 when there is no plan to check, so there is no verdict to fake.
+
 ## [0.31.0] - 2026-12-17
 
 The engine owns its gate inputs (ADR-0033). War-room items WR-1 and WR-32, picked by Per on 2026-12-05.

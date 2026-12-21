@@ -15,7 +15,7 @@ description: "Conductor for the business_strategy workflow. Defines workflow sta
 ## Workflow identity
 
 **Entry point:** `/pn-strategy` command (or `workflow_step("business_strategy", 0, {})`)
-**Steps:** 9 (indices 0–8); two are conditional (step 1 on mode, step 6 on includesImplementation).
+**Steps:** 9 (indices 0–8); two are conditional (step 1 on mode, step 6 on includesImplementation). The engine routes both; call only the `nextStep` it returned.
 **Single source of truth for verdict:** `pn-pressure-test` 6-row scorecard (pain intensity, buyer clarity, urgency, differentiation, speed to validate, founder advantage). No competing rubric.
 **Deliverables:** `docs/strategy/[slug]-strategy-brief.md` (machine-facing digest, canonical data source) + `docs/strategy/[slug]-strategy-brief.html` (human-facing stakeholder brief, built from the same evidence using its own template — not transformed from the markdown).
 
@@ -37,7 +37,7 @@ business_strategy.discussionIterations   : number  // read only when the run log
 business_strategy.pressureTestVerdict    : "Strong" | "Weak" | "Pivot"
 business_strategy.killCriteria           : string
 business_strategy.firstTenCustomers      : string
-business_strategy.skepticVerdict         : "proceed" | "revise" | "skipped"
+business_strategy.skepticVerdict         : "proceed" | "conditional_go" | "revise"  // unset when step 6 is not served
 business_strategy.verdictLocked          : boolean
 ```
 
@@ -88,11 +88,11 @@ Every factual claim becomes a JSONL entry appended via `workflow_handoff_append`
 - Each of the 6 scorecard rows (pain, buyer, urgency, differentiation, speed, founder) must have ≥1 entry.
 - Any row with zero entries: return to grill (step 4) with `grillComplete: false` before running pressure-test.
 
-**Skeptic gate (enforced at step 6 before delivery — step 8 cannot write the brief without this):**
+**Skeptic gate (runs when `includesImplementation` is true; step 7 refuses a missing or `revise` `skepticVerdict`):**
 - Group evidence entries by `kind`. **Each surviving angle (any angle not terminated by a Pivot verdict at step 5) must have ≥ 1 entry with `kind: "skeptic"`** in the evidence log.
 - A `kind: "skeptic"` entry records the skeptic-challenge pass output for that angle: ≥ 2 alternative approaches considered, the inversion (pre-mortem) failure modes, and the proceed/revise verdict.
 - Entries are appended via `workflow_handoff_append` with the same JSONL shape as `kind: "evidence"`, plus a `skeptic_verdict: "proceed" | "revise"` field and a `for_angle: "<angle_id>"` field.
-- Any surviving angle missing a `kind: "skeptic"` entry: return to step 6 before step 8 is allowed to run. The brief MUST NOT ship with a "skeptic skipped" placeholder.
+- Any surviving angle missing a `kind: "skeptic"` entry: run step 6 again before step 8. The engine checks the verdict, not these entries. When the frame carries no implementation plan, step 6 is not served and the brief says so.
 
 ---
 
@@ -108,7 +108,7 @@ Gate: do not proceed to step 2 until user selects or overrides.
 
 ### Step 5 — Verdict (pressure-test)
 
-After presenting scorecard output, call `workflow_step(step=6)` with the verdict in state. The workflow server routes Weak/Pivot/Strong automatically.
+After presenting scorecard output, call `workflow_step(step=5)` again with `pressureTestVerdict` in state. The engine routes Weak to grill, Pivot to the end of the run, and Strong to step 6 or 7; a later step refuses any verdict but Strong.
 
 ### Step 7 — Verdict lock spot-check
 
@@ -143,7 +143,7 @@ State explicitly before any option:
 
 When `pressureTestVerdict === "Weak"`:
 1. The engine counts Weak loop-backs at step 5 from the run log (ADR-0033); the model sets no counter.
-2. Fewer than 2 loop-backs: return to grill (step 4) with `grillComplete: false`.
+2. Fewer than 2 loop-backs: return to grill (step 4) with `grillComplete: false` and no `pressureTestVerdict`.
 3. At 2 or more: the engine refuses until `approval_checkpoint` issues a `pncoreHumanGateTicket` for `workflow_type: "business_strategy", workflow_step: 5` and this `run_id`.
 4. The engine consumes one ticket per extra grill cycle; a used ticket never passes again.
 
@@ -157,7 +157,7 @@ When `pressureTestVerdict === "Weak"`:
 |-------|-------------|------|
 | `pn-grill` | 4 | Socratic interrogation; one question at a time with recommended answers |
 | `pn-pressure-test` | 5 | 6-row scorecard verdict (Strong/Weak/Pivot); single source of truth |
-| `pn-skeptic-challenge` | 6 | Implementation plan stress-test (skipped when no roadmap) |
+| `pn-skeptic-challenge` | 6 | Implementation plan stress-test (served only when the frame carries a roadmap) |
 | `pn-evidence-qa` | 2–3 (optional) | Visual or document evidence capture when applicable |
 | `pn-fsi-analyst-discipline` | 2–3 (when market_data companion absent) | Flag uncited estimates; refuse fabrication |
 | `pn-market-research` | 3 | Market sizing and competitive landscape when needed |
@@ -172,7 +172,7 @@ When `pressureTestVerdict === "Weak"`:
 
 1. **Mechanical — log existence**: the verdict-lock step refuses to proceed unless the evidence log contains entries.
 2. **Mechanical — scorecard-row coverage gate**: all 6 rows must have ≥1 entry before verdict locks.
-3. **Mechanical — skeptic coverage gate**: every surviving angle must have ≥1 `kind: "skeptic"` evidence entry before delivery (step 8). No "skeptic skipped" placeholders.
+3. **Mechanical — skeptic gate**: with `includesImplementation: true`, the engine refuses steps 7 and 8 without a `proceed` or `conditional_go` `skepticVerdict`. The verdict is model-supplied. The per-angle `kind: "skeptic"` entries are a protocol the engine does not check.
 4. **Mechanical — audit-default on missing `market_data`**: when no `market_data` companion-MCP is bound, step 7 pre-selects the `audit` option in `workflow_confirm`. The user must explicitly override to `confirm`.
 5. **Mechanical — iteration cap**: Weak loops capped at 2; over-cap requires `approval_checkpoint`.
 6. **Mechanical — Pivot terminates**: Pivot cannot be refined in-run; forces fresh start.

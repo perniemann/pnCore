@@ -244,6 +244,59 @@ describe("workflow_step", () => {
     expect(existsSync(join(ws, "..", "outside.jsonl"))).toBe(false);
   });
 
+  it("serves business_strategy idea mode end to end under step sequencing (WR-39)", async () => {
+    const call = async (step: number, state: Record<string, unknown>) =>
+      h.handleWorkflowStep({
+        workflowType: "business_strategy",
+        step,
+        state: { run_id: "idea", ...state },
+      });
+    let state: Record<string, unknown> = {};
+    let next = 0;
+    const visited: number[] = [];
+    const produces: Array<Record<string, unknown>> = [
+      { mode: "idea", framing: "f" },
+      {},
+      { evidenceLogPath: "e" },
+      { frames: "f", includesImplementation: true },
+      { grillComplete: true },
+      { pressureTestVerdict: "Strong" },
+      {},
+      { skepticVerdict: "proceed" },
+      { verdictLocked: true },
+      {},
+    ];
+    for (const add of produces) {
+      const r = await call(next, state);
+      expect(r.isError).toBeFalsy();
+      visited.push(next);
+      next = body(r).nextStep as number;
+      state = { ...state, ...add };
+      if (body(r).done) break;
+    }
+    expect(visited).toEqual([0, 1, 2, 3, 4, 5, 5, 6, 7, 8]);
+  });
+
+  it("refuses to jump from an open or skeptic-bound step 5 to the verdict lock (WR-39)", async () => {
+    const st = { run_id: "jump", mode: "idea", framing: "f", evidenceLogPath: "e", frames: "f" };
+    const call = (step: number, state: Record<string, unknown> = {}) =>
+      h.handleWorkflowStep({
+        workflowType: "business_strategy",
+        step,
+        state: { ...st, ...state },
+      });
+    for (const n of [0, 2, 3, 4]) expect((await call(n)).isError).toBeFalsy();
+    const plan = { grillComplete: true, includesImplementation: true };
+    expect((await call(5, plan)).isError).toBeFalsy();
+    const strong = { ...plan, pressureTestVerdict: "Strong" };
+    expect(body(await call(6, strong)).error).toMatch(/not reachable/);
+    expect(body(await call(5, strong)).nextStep).toBe(6);
+    // Dropping the flag after routing does not open step 7: the engine pointed to step 6.
+    expect(body(await call(7, { ...strong, includesImplementation: false })).error).toMatch(
+      /not reachable/
+    );
+  });
+
   it("logs task ids, the phase and a state snapshot for parallel steps", async () => {
     await load({
       PNCORE_FEATURES: JSON.stringify({ featureProgram: true }),
