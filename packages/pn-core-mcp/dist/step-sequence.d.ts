@@ -49,12 +49,23 @@ export type GateBindingContext = {
     served: ServedStep[];
 };
 /**
- * Under strict gate records (ADR-0025, bound by ADR-0033), every gate record in state must name a
- * gate_id that workflow_confirm logged for this run, this workflow type and a step at or before
- * this one, with the same verdict and a gate type that fits the key. One gate_id backs one key:
- * not two keys in the same state, and not a key other than the one it first backed in this run.
+ * Under strict gate records (ADR-0025, bound by ADR-0033) the first unproven gate record refuses
+ * the step. Outside strict records nothing is refused here; acceptance reads the same check.
  */
 export declare function gateRecordProvenanceError(state: Record<string, unknown>, entries: Map<string, GateLogEntry>, ctx: GateBindingContext): string | undefined;
+/**
+ * The logged verdict decides (ADR-0034): a gate record whose gate_id is in the gate log takes the
+ * verdict workflow_confirm logged, not the one the caller wrote next to the id.
+ */
+export declare function withLoggedVerdicts(state: Record<string, unknown>, entries: Map<string, GateLogEntry>): Record<string, unknown>;
+/**
+ * Gate key → why its record is not proven, for every gate record in state, in every mode. A record
+ * is proven when its gate_id is one workflow_confirm logged for this run, this workflow type and a
+ * step at or before this one, with the same verdict and a gate type that fits the key. One gate_id
+ * backs one key: not two keys in the same state, not a key other than the one it first backed in
+ * this run, and not the same key again after it sent the run back from this step.
+ */
+export declare function gateRecordProblems(state: Record<string, unknown>, entries: Map<string, GateLogEntry>, ctx: GateBindingContext): Record<string, string>;
 /**
  * Intent latch (ADR-0033): once a served step of this run carried intent "involved", every later
  * step must carry it too, so strict gate records cannot be switched off mid-run.

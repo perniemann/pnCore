@@ -14,18 +14,30 @@ export type SkepticGateRecord = {
     confirmed_at: string;
 };
 export declare function isSkepticGateRecord(value: unknown): value is SkepticGateRecord;
+/**
+ * True when a gate record says no: verdict "revise", or a go_no_go of "no_go" (ADR-0034). The
+ * verdict decides; go_no_go is not needed in a record and can only make it stricter.
+ */
+export declare function isNoGoRecord(value: unknown): value is SkepticGateRecord;
 /** Strict gate records when global flag is on or workflow intent is involved. */
 export declare function strictGateRecordsRequired(state: Record<string, unknown>): boolean;
+/**
+ * Checks on the gate keys a step consumes. A no-go record blocks in every mode unless the call
+ * carries a ticket, which the handler validates and consumes (ADR-0034). Bare flags are refused
+ * under strict gate records only.
+ */
 export declare function applySkepticGateStateChecks(step: number, state: Record<string, unknown>, requiredFromState: string[]): {
     error?: string;
     warning?: string;
 } | undefined;
 /**
- * True when a strict gate record says no_go. The engine then advances only on a ticket that
+ * True when a gate record says no. The engine then advances only on a ticket that
  * approval_checkpoint issued for this run and step; the workflow_step handler validates and
  * consumes it (a non-empty string is not enough). No state boolean exempts it (ADR-0033).
+ * Under strict records any no-go record in state counts; otherwise only the keys this step
+ * consumes, `requiredFromState` (ADR-0034).
  */
-export declare function noGoTicketRequired(state: Record<string, unknown>): boolean;
+export declare function noGoTicketRequired(state: Record<string, unknown>, requiredFromState?: readonly string[]): boolean;
 /**
  * media_director IP and likeness gate (ADR-0031). Runs in every mode, not only under strict
  * records: a failed or open clearance never advances. A record must carry verdict "proceed",

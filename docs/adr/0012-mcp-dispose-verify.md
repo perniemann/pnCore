@@ -7,7 +7,7 @@ updated: 2026-08-20
 
 ## Status
 
-Accepted: 2026-08-20
+Accepted: 2026-08-20. Amended by [ADR-0034](./0034-acceptance-and-routing-read-the-gate-log.md) (2026-12-21): the human half of acceptance needs gates bound to the run in the gate log.
 
 ## Context
 

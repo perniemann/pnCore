@@ -55,6 +55,21 @@ describe("applySkepticGateStateChecks", () => {
     expect(r?.error).toContain("no_go");
   });
 
+  it("blocks a revise verdict in every mode, whatever go_no_go says", async () => {
+    const { applySkepticGateStateChecks } = await import("./skeptic-gate-state.js");
+    const revise = { verdict: "revise", go_no_go: "go", gate_id: "g", confirmed_at: "t" };
+    const r = applySkepticGateStateChecks(3, { skepticPassed: revise }, ["skepticPassed"]);
+    expect(r?.error).toMatch(/no_go gate \(verdict "revise"\)/);
+    expect(
+      applySkepticGateStateChecks(3, { skepticPassed: revise }, ["reviewComplete"])
+    ).toBeUndefined();
+    for (const verdict of ["proceed", "conditional_go"]) {
+      expect(
+        applySkepticGateStateChecks(3, { skepticPassed: { ...revise, verdict } }, ["skepticPassed"])
+      ).toBeUndefined();
+    }
+  });
+
   it("errors on invalid gate record shape when strict mode enabled", async () => {
     vi.stubEnv("PNCORE_STRICT_SKEPTIC_GATES", "true");
     const { applySkepticGateStateChecks } = await import("./skeptic-gate-state.js");
@@ -139,9 +154,12 @@ describe("noGoTicketRequired", () => {
     confirmed_at: "2026-11-22T00:00:00.000Z",
   };
 
-  it("is false outside strict mode", async () => {
+  it("outside strict mode covers only the keys the step consumes", async () => {
     const { noGoTicketRequired } = await import("./skeptic-gate-state.js");
     expect(noGoTicketRequired({ skepticPassed: noGo })).toBe(false);
+    expect(noGoTicketRequired({ skepticPassed: noGo }, ["reviewComplete"])).toBe(false);
+    expect(noGoTicketRequired({ skepticPassed: noGo }, ["skepticPassed"])).toBe(true);
+    expect(noGoTicketRequired({ skepticPassed: true }, ["skepticPassed"])).toBe(false);
   });
 
   it("is true for a strict no_go record, even when a ticket string is present", async () => {
@@ -157,7 +175,14 @@ describe("noGoTicketRequired", () => {
       noGoTicketRequired({ intent: "involved", skepticPassed: noGo, iterationCapApproved: true })
     ).toBe(true);
     expect(
-      noGoTicketRequired({ intent: "involved", skepticPassed: { ...noGo, go_no_go: "go" } })
+      noGoTicketRequired({
+        intent: "involved",
+        skepticPassed: { ...noGo, verdict: "proceed", go_no_go: "go" },
+      })
     ).toBe(false);
+    // A model-written go does not soften a revise verdict (ADR-0034).
+    expect(
+      noGoTicketRequired({ intent: "involved", skepticPassed: { ...noGo, go_no_go: "go" } })
+    ).toBe(true);
   });
 });

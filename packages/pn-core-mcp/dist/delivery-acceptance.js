@@ -7,10 +7,16 @@
  */
 import { computeAcceptance } from "./acceptance.js";
 import { disposeVerifyEnabled, strictSkepticGatesEnabled } from "./features.js";
-import { isSkepticGateRecord } from "./skeptic-gate-state.js";
+import { isNoGoRecord, isSkepticGateRecord } from "./skeptic-gate-state.js";
 import { gatePassed, loadGateReport } from "./verify-attest.js";
 const DELIVERY_GATES = ["reviewComplete", "skepticOutputPassed"];
-export function fullDevAcceptance(state) {
+/**
+ * `gateProblems` maps a gate key to why its record is not proven by the gate log (ADR-0034). The
+ * handler computes it; without it nothing was checked, so no gate counts as human earned.
+ * `humanEarned` means both gates are bound to a logged workflow_confirm prompt. It does not prove
+ * that a person answered it.
+ */
+export function fullDevAcceptance(state, gateProblems) {
     const verifyOn = disposeVerifyEnabled();
     if (!verifyOn && !strictSkepticGatesEnabled())
         return "unearned";
@@ -30,10 +36,14 @@ export function fullDevAcceptance(state) {
             reasons.push(`${key}_not_structured`);
             continue;
         }
-        if (val.go_no_go === "no_go") {
+        if (isNoGoRecord(val)) {
             phasesPassed = false;
             humanEarned = false;
             reasons.push(`${key}_no_go`);
+        }
+        if (!gateProblems || gateProblems[key]) {
+            humanEarned = false;
+            reasons.push(`${key}_gate_unverified:${val.gate_id}`);
         }
     }
     let verifyEarned = false;

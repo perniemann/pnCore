@@ -2,9 +2,9 @@ import { appendFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { reservedTrailError } from "../trail-guard.js";
 import { dirname, join } from "path";
 import { noGoTicketRequired } from "../skeptic-gate-state.js";
-import { gateRecordIds, gateRecordProvenanceError, intentLatchError, probeBinding, readGateEntries, readServedSteps, servedLoopBacks, stepSequenceError, } from "../step-sequence.js";
+import { gateRecordIds, gateRecordProblems, gateRecordProvenanceError, intentLatchError, probeBinding, readGateEntries, readServedSteps, servedLoopBacks, stepSequenceError, withLoggedVerdicts, } from "../step-sequence.js";
 import { listSkills, getSkill, listAgents, listInternalAgents, getAgent, listCommands, getCommand, listRules, getRule, } from "../content.js";
-import { getWorkflowStep, isCapReached, modelHarness, PROBE_STEPS, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
+import { getWorkflowStep, isCapReached, loopsBackOnFailedOutput, modelHarness, PROBE_STEPS, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
 import { resolveRoleTier } from "../model-tiers.js";
 import { loadPaperclipConfig, resolvePaperclipIssueId, parsePaperclipResponse, } from "../paperclip.js";
 import { evaluateApprovalCheckpoint } from "../approval-checkpoint.js";
@@ -310,6 +310,9 @@ export async function handleWorkflowStep(args) {
     // loop-backs, so none of them depend on a value the model writes into state.
     const runLogRel = process.env.PNCORE_RUN_LOG ?? ".pncore/workflow-runs.jsonl";
     const explicitRunId = typeof st.run_id === "string" && st.run_id.trim() !== "" ? st.run_id.trim() : undefined;
+    const resolvedType = workflowType === "engine_feature" && (st.engine === "unreal" || st.engine === "godot")
+        ? `${st.engine}_feature`
+        : workflowType;
     let served = [];
     let runLogOn = false;
     if (runLogRel) {
@@ -329,9 +332,6 @@ export async function handleWorkflowStep(args) {
             const latchError = intentLatchError(st, served, step);
             if (latchError)
                 return mcpError("INVALID_STATE", latchError, { workflowType, step });
-            const resolvedType = workflowType === "engine_feature" && (st.engine === "unreal" || st.engine === "godot")
-                ? `${st.engine}_feature`
-                : workflowType;
             const probe = probeBinding({
                 workflowType,
                 step,
@@ -348,7 +348,22 @@ export async function handleWorkflowStep(args) {
             }
         }
     }
-    const engineFacts = runLogOn ? { loopCount: servedLoopBacks(served, workflowType, step) } : {};
+    // Gate records are read against the gate log before anything routes on them (ADR-0034). An
+    // unreadable log proves nothing. Strict records refuse an unproven record; in every mode the
+    // logged verdict replaces the one the caller wrote.
+    const gateLogSafe = resolveSafePath(defaultGateLogPath);
+    const gateEntries = "error" in gateLogSafe
+        ? new Map()
+        : readGateEntries(gateLogSafe.resolved);
+    const gateCtx = { workflowType, step, runId: explicitRunId, served };
+    const provenanceError = gateRecordProvenanceError(st, gateEntries, gateCtx);
+    if (provenanceError)
+        return mcpError("INVALID_GATE", provenanceError, { workflowType, step });
+    st = withLoggedVerdicts(st, gateEntries);
+    const engineFacts = {
+        ...(runLogOn ? { loopCount: servedLoopBacks(served, workflowType, step) } : {}),
+        gateProblems: gateRecordProblems(st, gateEntries, gateCtx),
+    };
     let result = getWorkflowStep(workflowType, step, st, engineFacts);
     let ticketConsumed = false;
     if (isCapReached(result)) {
@@ -373,22 +388,12 @@ export async function handleWorkflowStep(args) {
     }
     if ("error" in result)
         return mcpError("INVALID_STATE", result.error, { workflowType, step });
-    // Strict gate records must come from workflow_confirm, bound to this run, workflow and step.
-    const gateLogSafe = resolveSafePath(defaultGateLogPath);
-    if (!("error" in gateLogSafe)) {
-        const provenanceError = gateRecordProvenanceError(st, readGateEntries(gateLogSafe.resolved), {
-            workflowType,
-            step,
-            runId: explicitRunId,
-            served,
-        });
-        if (provenanceError) {
-            return mcpError("INVALID_GATE", provenanceError, { workflowType, step });
-        }
-    }
     const humanGateEnforced = result.gate === "human" &&
         workflowRequiresHumanGateApproval(requiredHumanGateWorkflows, workflowType);
-    if (!ticketConsumed && (humanGateEnforced || noGoTicketRequired(st))) {
+    // A loop-back answers the no-go by rebuilding, so it needs no ticket below the cap.
+    const loopedBack = loopsBackOnFailedOutput(resolvedType, step) && result.nextStep < step;
+    const noGoTicket = !loopedBack && noGoTicketRequired(st, workflowSteps[resolvedType][step]?.requiredFromState);
+    if (!ticketConsumed && (humanGateEnforced || noGoTicket)) {
         const ticketsSafe = resolveSafePath(defaultHumanGateTicketsPath);
         if ("error" in ticketsSafe) {
             return mcpError("PATH_TRAVERSAL", ticketsSafe.error, { path: defaultHumanGateTicketsPath });
@@ -567,7 +572,7 @@ export async function handleWorkflowConfirm(args) {
         prompt.splice(context ? 2 : 1, 0, "**Must fix:** " + must_fix_summary.trim(), "");
     }
     return textContent(JSON.stringify({
-        instruction: "Output the following to the user. STOP. Do not proceed to the next step until the user replies. Parse their reply (match to an option or treat as free-form), then continue. When advancing workflow_step with the gate key, pass { verdict, go_no_go, gate_id, confirmed_at } using this gate_id after the user confirms. One gate_id backs one key in one run.",
+        instruction: "Output the following to the user. STOP. Do not proceed to the next step until the user replies. Parse their reply (match to an option or treat as free-form), then continue. When advancing workflow_step with the gate key, pass { verdict, gate_id, confirmed_at } using this gate_id after the user confirms. The logged verdict decides: revise never advances. One gate_id backs one key in one run.",
         prompt: prompt.join("\n"),
         options,
         gate_id: logEntry.gate_id,

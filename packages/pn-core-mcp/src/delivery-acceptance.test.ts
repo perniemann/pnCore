@@ -22,7 +22,7 @@ function seedServedThroughStep5(runId: string): void {
   );
 }
 const gate = (go: "go" | "no_go" = "go") => ({
-  verdict: go === "go" ? "pass" : "revise",
+  verdict: go === "go" ? "proceed" : "revise",
   go_no_go: go,
   gate_id: `g-${go}`,
   confirmed_at: "2026-10-22T10:00:00.000Z",
@@ -97,9 +97,9 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
     expect("events" in read && read.events).toEqual([]);
   });
 
-  it("strictSkepticGates only: computed, human earned from structured gates, verify unavailable, scope source", () => {
+  it("strictSkepticGates only: computed, human earned from proven gates, verify unavailable, scope source", () => {
     vi.stubEnv("PNCORE_STRICT_SKEPTIC_GATES", "1");
-    const a = fullDevAcceptance({ reviewComplete: gate(), skepticOutputPassed: gate() });
+    const a = fullDevAcceptance({ reviewComplete: gate(), skepticOutputPassed: gate() }, {});
     expect(a).toMatchObject({
       phasesPassed: true,
       humanEarned: true,
@@ -112,7 +112,7 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
     );
   });
 
-  it("disposeVerify on with a passing attestation for the run: accepted at static scope, event written", async () => {
+  it("disposeVerify on, gates never issued by workflow_confirm: verify is earned, acceptance is not", async () => {
     vi.stubEnv("PNCORE_DISPOSE_VERIFY", "1");
     const id = attest();
     const res = await handleWorkflowStep({
@@ -126,10 +126,21 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
       },
     });
     const body = JSON.parse(res.content[0].text) as { acceptance: Record<string, unknown> };
-    expect(body.acceptance).toMatchObject({ accepted: true, verifyEarned: true, scope: "static" });
+    expect(body.acceptance).toMatchObject({
+      accepted: false,
+      humanEarned: false,
+      verifyEarned: true,
+      scope: "static",
+    });
+    expect(body.acceptance.reasons).toEqual(
+      expect.arrayContaining([
+        "reviewComplete_gate_unverified:g-go",
+        "skepticOutputPassed_gate_unverified:g-go",
+      ])
+    );
     const read = readRunEvents("run-ledger", { path: events, kinds: ["acceptance"] });
     expect("events" in read && read.events).toEqual([
-      expect.objectContaining({ kind: "acceptance", accepted: true, scope: "static", step: 6 }),
+      expect.objectContaining({ kind: "acceptance", accepted: false, scope: "static", step: 6 }),
     ]);
   });
 
@@ -164,7 +175,12 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
     const missing = fullDevAcceptance(state);
     expect(missing).toMatchObject({ accepted: false, verifyEarned: false, scope: "source" });
     expect(missing !== "unearned" && missing.reasons).toContain("run_id_missing");
-    const padded = fullDevAcceptance({ ...state, run_id: " some-other-run " });
+    const padded = fullDevAcceptance({ ...state, run_id: " some-other-run " }, {});
+    // No gate check on record is not a passed gate check.
+    expect(fullDevAcceptance({ ...state, run_id: "some-other-run" })).toMatchObject({
+      accepted: false,
+      humanEarned: false,
+    });
     expect(padded).toMatchObject({ accepted: true, verifyEarned: true, scope: "static" });
   });
 
@@ -181,6 +197,11 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
     );
     const noGo = fullDevAcceptance({ reviewComplete: gate("no_go"), skepticOutputPassed: gate() });
     expect(noGo !== "unearned" && noGo.reasons).toContain("reviewComplete_no_go");
+    const softened = fullDevAcceptance(
+      { reviewComplete: { ...gate("no_go"), go_no_go: "go" }, skepticOutputPassed: gate() },
+      {}
+    );
+    expect(softened).toMatchObject({ phasesPassed: false, humanEarned: false });
   });
 
   it("step 0 and step 5 carry the relevance guidance; review stays a hard gate", () => {

@@ -4,6 +4,7 @@ import { tmpdir } from "os";
 import { join } from "path";
 import {
   gateRecordIds,
+  gateRecordProblems,
   gateRecordProvenanceError,
   intentLatchError,
   probeBinding,
@@ -11,6 +12,7 @@ import {
   readServedSteps,
   servedLoopBacks,
   stepSequenceError,
+  withLoggedVerdicts,
   type GateLogEntry,
   type ServedStep,
 } from "./step-sequence.js";
@@ -182,6 +184,44 @@ describe("gate record provenance (ADR-0033 binding)", () => {
     expect(gateRecordIds({ planConfirmed: record, reviewComplete: true })).toEqual({
       planConfirmed: "g-1",
     });
+  });
+
+  it("gateRecordProblems reports every unproven key in every mode (ADR-0034)", () => {
+    const state = { skepticPassed: record, reviewComplete: { ...record, gate_id: "g-9" } };
+    expect(gateRecordProblems(state, log(bound), ctx)).toEqual({
+      reviewComplete: expect.stringMatching(/not issued by workflow_confirm/),
+    });
+    expect(gateRecordProvenanceError(state, log(bound), ctx)).toBeUndefined();
+  });
+
+  it("refuses the gate that already sent the run back from this step", () => {
+    const out: GateLogEntry = { ...bound, verdict: "revise", step: 4 };
+    const state = {
+      intent: "involved",
+      skepticOutputPassed: { ...record, verdict: "revise" },
+    };
+    const loop = { ...served("design", 4, 3), gateRecords: { skepticOutputPassed: "g-1" } };
+    const at4 = { ...ctx, step: 4 };
+    expect(gateRecordProvenanceError(state, log(out), at4)).toBeUndefined();
+    expect(gateRecordProvenanceError(state, log(out), { ...at4, served: [loop] })).toMatch(
+      /already sent this run back from step 4/
+    );
+    // The plan gate travels with the state through the loop and stays valid.
+    const plan = { ...served("design", 4, 3), gateRecords: { skepticPassed: "g-1" } };
+    expect(
+      gateRecordProvenanceError(strict, log(bound), { ...at4, served: [plan] })
+    ).toBeUndefined();
+  });
+
+  it("withLoggedVerdicts: the logged verdict replaces the written one", () => {
+    const revise = log({ ...bound, verdict: "revise" });
+    const state = { skepticPassed: record, reviewComplete: true };
+    expect(withLoggedVerdicts(state, revise)).toEqual({
+      skepticPassed: { ...record, verdict: "revise" },
+      reviewComplete: true,
+    });
+    expect(withLoggedVerdicts(state, log(bound))).toBe(state);
+    expect(withLoggedVerdicts(state, new Map())).toBe(state);
   });
 
   it("readGateEntries keeps the binding fields", () => {

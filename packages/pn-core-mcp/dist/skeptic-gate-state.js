@@ -31,6 +31,13 @@ export function isSkepticGateRecord(value) {
         typeof o.gate_id === "string" &&
         typeof o.confirmed_at === "string");
 }
+/**
+ * True when a gate record says no: verdict "revise", or a go_no_go of "no_go" (ADR-0034). The
+ * verdict decides; go_no_go is not needed in a record and can only make it stricter.
+ */
+export function isNoGoRecord(value) {
+    return isSkepticGateRecord(value) && (value.verdict === "revise" || value.go_no_go === "no_go");
+}
 function isInvolvedIntent(state) {
     return state.intent === "involved";
 }
@@ -38,48 +45,50 @@ function isInvolvedIntent(state) {
 export function strictGateRecordsRequired(state) {
     return strictSkepticGatesEnabled() || isInvolvedIntent(state);
 }
+/**
+ * Checks on the gate keys a step consumes. A no-go record blocks in every mode unless the call
+ * carries a ticket, which the handler validates and consumes (ADR-0034). Bare flags are refused
+ * under strict gate records only.
+ */
 export function applySkepticGateStateChecks(step, state, requiredFromState) {
-    if (!strictGateRecordsRequired(state))
-        return undefined;
+    const strict = strictGateRecordsRequired(state);
     for (const key of GATE_RECORD_KEYS) {
         if (!requiredFromState.includes(key))
             continue;
         const val = state[key];
         if (val === undefined || val === null)
             continue;
+        if (isNoGoRecord(val)) {
+            const ticket = state.pncoreHumanGateTicket;
+            if (typeof ticket !== "string" || ticket.trim() === "") {
+                return {
+                    error: `Step ${step} blocked: ${key} is a no_go gate (verdict "${val.verdict}"). Address the must_fix items, run the gate again and pass the new record. When the person accepts the risk, confirm a new gate with verdict conditional_go, or call approval_checkpoint for a ticket.`,
+                };
+            }
+        }
+        if (!strict)
+            continue;
         if (val === true) {
-            const msg = `[strictSkepticGates] ${key} is bare true; after the user confirms, set ${key} to { verdict, go_no_go, gate_id, confirmed_at } from workflow_confirm.`;
+            const msg = `[strictSkepticGates] ${key} is bare true; after the user confirms, set ${key} to { verdict, gate_id, confirmed_at } from workflow_confirm.`;
             return { error: `Step ${step} blocked: ${msg}` };
         }
         if (val !== false && !isSkepticGateRecord(val)) {
             const msg = `[strictSkepticGates] ${key} must be a structured gate record from workflow_confirm, not a bare flag.`;
             return { error: `Step ${step} blocked: ${msg}` };
         }
-        if (isSkepticGateRecord(val)) {
-            if (val.go_no_go === "no_go") {
-                const ticket = state.pncoreHumanGateTicket;
-                if (typeof ticket !== "string" || ticket.trim() === "") {
-                    return {
-                        error: `Step ${step} blocked: ${key}.go_no_go is "no_go". Address must_fix items, iterate, or call approval_checkpoint before advancing.`,
-                    };
-                }
-            }
-        }
     }
     return undefined;
 }
 /**
- * True when a strict gate record says no_go. The engine then advances only on a ticket that
+ * True when a gate record says no. The engine then advances only on a ticket that
  * approval_checkpoint issued for this run and step; the workflow_step handler validates and
  * consumes it (a non-empty string is not enough). No state boolean exempts it (ADR-0033).
+ * Under strict records any no-go record in state counts; otherwise only the keys this step
+ * consumes, `requiredFromState` (ADR-0034).
  */
-export function noGoTicketRequired(state) {
-    if (!strictGateRecordsRequired(state))
-        return false;
-    return GATE_RECORD_KEYS.some((key) => {
-        const val = state[key];
-        return isSkepticGateRecord(val) && val.go_no_go === "no_go";
-    });
+export function noGoTicketRequired(state, requiredFromState = []) {
+    const strict = strictGateRecordsRequired(state);
+    return GATE_RECORD_KEYS.some((key) => (strict || requiredFromState.includes(key)) && isNoGoRecord(state[key]));
 }
 /**
  * media_director IP and likeness gate (ADR-0031). Runs in every mode, not only under strict

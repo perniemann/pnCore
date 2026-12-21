@@ -18,6 +18,7 @@ import { fullDevAcceptance } from "./delivery-acceptance.js";
 import {
   applySkepticGateStateChecks,
   ipClearanceError,
+  isNoGoRecord,
   isSkepticGateRecord,
 } from "./skeptic-gate-state.js";
 import { debug } from "./debug.js";
@@ -125,7 +126,7 @@ const HANDOFF_AFTER_STEP =
   " After completing this step, checkpoint it in one call: workflow_state_save({ state, run_id: <run_id from the latest workflow_step response>, step: <this step index>, summary: <short bullet summary>, expected_revision: <meta.revision from your last workflow_state_load or the revision your last save returned; 0 for a new file> }) — it appends the handoff line and commits the state under one revision; on REVISION_CONFLICT reload and retry. Only if commit mode is unavailable, call workflow_handoff_append with run_id, this step index, and the summary. Echo run_id on every workflow_step call.";
 
 const GATE_STATE_FROM_CONFIRM =
-  " Pass gate keys as structured records from workflow_confirm: { verdict, go_no_go, gate_id, confirmed_at } — not bare true (required when intent is involved or strictSkepticGates is enabled). Call workflow_confirm with run_id, workflowType and step so the gate is bound to this run; one gate_id backs one key. In full auto a bare true still passes.";
+  " Pass gate keys as structured records from workflow_confirm: { verdict, gate_id, confirmed_at } — not bare true (required when intent is involved or strictSkepticGates is enabled). Call workflow_confirm with run_id, workflowType and step so the gate is bound to this run; one gate_id backs one key. A record with verdict revise never advances: fix the must_fix items and confirm a new gate. In full auto a bare true still passes.";
 
 /** Appended to plan steps whose next step can run the probe phase (ADR-0030). */
 const PROBE_OPT_IN =
@@ -1275,6 +1276,11 @@ const FAILED_GATE_LOOP_BACKS = new Set([
   "godot_feature:3:skepticOutputPassed",
 ]);
 
+/** True when this step answers a failed skepticOutputPassed by sending the run back to build. */
+export function loopsBackOnFailedOutput(workflowType: string, step: number): boolean {
+  return FAILED_GATE_LOOP_BACKS.has(`${workflowType}:${step}:skepticOutputPassed`);
+}
+
 export function failedGateKey(
   workflowType: string,
   step: number,
@@ -1457,11 +1463,13 @@ export function briefStep0(
 /**
  * Facts the engine owns and the model cannot write (ADR-0033). `loopCount` is the number of
  * loop-backs the run log served at this step; `capApproved` is true only when the handler consumed
- * an approval_checkpoint ticket for this run and step on this call.
+ * an approval_checkpoint ticket for this run and step on this call. `gateProblems` maps a gate key
+ * to why its record is not proven by the gate log (ADR-0034); absent means nothing was checked.
  */
 export type StepEngineFacts = {
   loopCount?: number;
   capApproved?: boolean;
+  gateProblems?: Readonly<Record<string, string>>;
 };
 
 const STRATEGY_MODES = ["idea", "codebase", "hybrid"];
@@ -1543,6 +1551,11 @@ export function getWorkflowStep(
 
   const def = steps[step];
 
+  // A no-go skeptic record is a failed gate: it takes the loop-back branch, like `false` (ADR-0034).
+  if (loopsBackOnFailedOutput(workflowType, step) && isNoGoRecord(state.skepticOutputPassed)) {
+    state = { ...state, skepticOutputPassed: false };
+  }
+
   // full_dev step 5: accept specialistsComplete, taskResults, or tournament handoff
   if (workflowType === "full_dev" && step === 5) {
     if (state.tournamentHandoff === true) {
@@ -1611,7 +1624,11 @@ export function getWorkflowStep(
 
   const skepticGateCheck = applySkepticGateStateChecks(step, state, def.requiredFromState);
   if (skepticGateCheck?.error) {
-    return { error: skepticGateCheck.error };
+    const loop =
+      isNoGoRecord(state.skepticOutputPassed) && loopsBackOnFailedOutput(workflowType, step - 1)
+        ? ` To loop back to build, call step ${step - 1} with this record.`
+        : "";
+    return { error: skepticGateCheck.error + loop };
   }
   const skepticGateWarning = skepticGateCheck?.warning;
 
@@ -1829,7 +1846,7 @@ export function getWorkflowStep(
     return withTierHint(
       {
         instruction:
-          `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("design", 3, state) with the existing plan/skepticPassed/skepticVerdict/assetsComplete fields, clear buildComplete from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") if the deliverable is visual, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("design", 4, state) with the new skepticOutputPassed and skepticOutputVerdict.` +
+          `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("design", 3, state) with the existing plan/skepticPassed/skepticVerdict/assetsComplete fields, clear buildComplete, skepticOutputPassed and skepticOutputVerdict from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") if the deliverable is visual, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("design", 4, state) with the new skepticOutputPassed and skepticOutputVerdict.` +
           HANDOFF_AFTER_STEP,
         nextStep: 3,
         requiredInputs: def.requiredFromState,
@@ -1856,7 +1873,7 @@ export function getWorkflowStep(
     return withTierHint(
       {
         instruction:
-          `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "unreal" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") with the UE 5.7 appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "unreal" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
+          `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "unreal" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete, skepticOutputPassed and skepticOutputVerdict from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") with the UE 5.7 appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "unreal" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
           HANDOFF_AFTER_STEP,
         nextStep: 2,
         requiredInputs: def.requiredFromState,
@@ -2307,7 +2324,7 @@ export function getWorkflowStep(
     return withTierHint(
       {
         instruction:
-          `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "godot" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") with the Godot appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "godot" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
+          `Skeptic on output failed (iteration ${nextCount} of 2 before approval required). Address the issues listed in skepticOutputVerdict. Return to build: call workflow_step("engine_feature", 2, { ...state, engine: "godot" }) with the existing plan/skepticPassed/skepticVerdict fields, clear buildComplete, skepticOutputPassed and skepticOutputVerdict from state, and keep run_id.${LOOP_COUNT_NOTE("iterationCount", nextCount)} After rebuilding, run get_skill("pn-render-verify") with the Godot appendix, then run get_skill("pn-skeptic-challenge") post-build, then call workflow_step("engine_feature", 3, { ...state, engine: "godot" }) with the new skepticOutputPassed and skepticOutputVerdict.` +
           HANDOFF_AFTER_STEP,
         nextStep: 2,
         requiredInputs: def.requiredFromState,
@@ -2346,7 +2363,7 @@ export function getWorkflowStep(
   }
 
   if (workflowType === "full_dev" && step === 6) {
-    result = { ...result, acceptance: fullDevAcceptance(state) };
+    result = { ...result, acceptance: fullDevAcceptance(state, engineFacts.gateProblems) };
   }
 
   return withTierHint(result, workflowType, step, state);

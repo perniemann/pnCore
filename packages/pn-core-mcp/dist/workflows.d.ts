@@ -82,6 +82,8 @@ export declare function modelHarness(opts?: {
     env?: NodeJS.ProcessEnv;
     harness?: HarnessId;
 }): ModelHarness;
+/** True when this step answers a failed skepticOutputPassed by sending the run back to build. */
+export declare function loopsBackOnFailedOutput(workflowType: string, step: number): boolean;
 export declare function failedGateKey(workflowType: string, step: number, state: Record<string, unknown>, requiredFromState: readonly string[]): string | undefined;
 /** Minutes a feasibility probe may run before its stop rule ends it. */
 export declare const PROBE_BUDGET_MINUTES = 15;
@@ -111,11 +113,13 @@ export declare function briefStep0(workflowType: WorkflowType, state: Record<str
 /**
  * Facts the engine owns and the model cannot write (ADR-0033). `loopCount` is the number of
  * loop-backs the run log served at this step; `capApproved` is true only when the handler consumed
- * an approval_checkpoint ticket for this run and step on this call.
+ * an approval_checkpoint ticket for this run and step on this call. `gateProblems` maps a gate key
+ * to why its record is not proven by the gate log (ADR-0034); absent means nothing was checked.
  */
 export type StepEngineFacts = {
     loopCount?: number;
     capApproved?: boolean;
+    gateProblems?: Readonly<Record<string, string>>;
 };
 /** A loop cap refusal; the handler answers it with a consumed approval ticket or refuses. */
 export type CapReachedError = {
