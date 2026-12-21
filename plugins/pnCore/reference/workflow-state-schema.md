@@ -256,32 +256,32 @@ Steps 0, 3, and 4 are always `gate: "human"`. Step 4 is the mandatory delivery s
 | Step | requiredFromState (to enter step) | State keys produced |
 |------|----------------------------------|---------------------|
 | 0 | (none) | mode, repoPath?, framing |
-| 1 | mode, framing | candidates, selectedAngle (skipped when mode==="idea") |
+| 1 | mode, framing | candidates, selectedAngle (idea mode: the engine answers nextStep 2, nothing produced) |
 | 2 | framing | evidenceLogPath |
 | 3 | evidenceLogPath | frames, includesImplementation |
 | 4 | frames, evidenceLogPath | grillComplete |
-| 5 | grillComplete | pressureTestVerdict, killCriteria, firstTenCustomers |
-| 6 | pressureTestVerdict | skepticVerdict (skipped when includesImplementation!==true) |
-| 7 | pressureTestVerdict | verdictLocked |
-| 8 | verdictLocked | (delivers artifacts; no new keys) |
+| 5 | grillComplete | pressureTestVerdict, killCriteria, firstTenCustomers (submitted to step 5 itself) |
+| 6 | pressureTestVerdict: "Strong" | skepticVerdict (served only when includesImplementation===true) |
+| 7 | pressureTestVerdict: "Strong"; skepticVerdict when includesImplementation===true | verdictLocked |
+| 8 | pressureTestVerdict: "Strong", verdictLocked | (delivers artifacts; no new keys) |
 
 **State shape (business_strategy):** `{ mode?, repoPath?, framing?, candidates?, selectedAngle?, evidenceLogPath?, frames?, includesImplementation?, grillComplete?, discussionIterations?, pressureTestVerdict?, killCriteria?, firstTenCustomers?, skepticVerdict?, verdictLocked? }`
 
-- **mode:** `"idea" | "codebase" | "hybrid"` — detected at step 0 or set by `--mode` flag. When `"idea"`, step 1 is skipped.
+- **mode:** `"idea" | "codebase" | "hybrid"` — detected at step 0 or set by `--mode` flag. Any other value is refused. When `"idea"`, the engine routes past codebase intake.
 - **repoPath:** string — set when mode is `"codebase"` or `"hybrid"`; path passed to `pn-codebase-to-strategy`.
 - **framing:** `{ problem: string, audience: string, hypotheses: string[] }` — produced at step 0.
 - **candidates:** `Array<{ id, icp, value_prop_sentence, monetization_hypothesis, evidence_refs: string[] }>` — up to 3 strategic angles from `pn-codebase-to-strategy` (step 1); `evidence_refs` are `file:line` strings.
 - **selectedAngle:** string — candidate id chosen via `workflow_confirm` at step 1.
 - **evidenceLogPath:** string — path to the run-scoped evidence JSONL (default: `.pncore/workflow-handoff.jsonl`).
 - **frames:** `{ market_sizing: string, comps: string, jtbd: string, biz_model: string, risks: string }` — strategic frame produced at step 3.
-- **includesImplementation:** boolean — `true` when the strategic frame contains a roadmap or implementation plan; gates step 6.
+- **includesImplementation:** boolean — `true` when the strategic frame contains a roadmap or implementation plan; routes a Strong verdict to step 6 (`true`) or step 7.
 - **grillComplete:** boolean — set `true` after each grill session at step 4; set `false` when returning to grill from pressure-test (Weak loop).
 - **Loop cap (ADR-0033):** the engine counts how often step 5 returned `nextStep: 4` (Weak verdict, loop back to grill) from the run log. After 2 loop-backs each further grill cycle consumes one `pncoreHumanGateTicket` from `approval_checkpoint` (`workflow_type: "business_strategy"`, `workflow_step: 5`, matching `run_id`).
 - **discussionIterations:** number, read only when the run log is off. `iterationCapApproved` is retired (ADR-0033).
-- **pressureTestVerdict:** `"Strong" | "Weak" | "Pivot"` — from `pn-pressure-test` scorecard at step 5. Pivot terminates the run at step 8 (pivot-path artifact only).
+- **pressureTestVerdict:** `"Strong" | "Weak" | "Pivot"` — from `pn-pressure-test` scorecard at step 5. Pass it to step 5, which routes on it; any other value is refused. Pivot ends the run at step 5 (pivot-path artifact only). Steps 6 to 8 accept only `"Strong"`.
 - **killCriteria:** string — conditions that would invalidate the thesis; produced at step 5.
 - **firstTenCustomers:** string — who exactly and how to reach them; produced at step 5.
-- **skepticVerdict:** `"proceed" | "revise" | "skipped"` — from `pn-skeptic-challenge` at step 6 (`"skipped"` when `includesImplementation !== true`).
+- **skepticVerdict:** `"proceed" | "conditional_go" | "revise"` — from `pn-skeptic-challenge` at step 6. With `includesImplementation: true`, step 7 refuses a missing or `"revise"` verdict; otherwise the key stays unset.
 - **verdictLocked:** `true` — set at step 7 after user confirms via `workflow_confirm`.
 
 ### Evidence-log JSONL entry (appended at steps 2–3 via `workflow_handoff_append`)
@@ -305,8 +305,10 @@ Each entry follows this shape:
 
 ### Conditional steps
 
-- **Step 1** is skipped when `state.mode === "idea"` — call `workflow_step(step=2)` directly from step 0.
-- **Step 6** is skipped when `state.includesImplementation !== true` — call `workflow_step(step=7)` with `{ skepticVerdict: "skipped" }`.
+The engine routes both; never call a later step than the `nextStep` it returned.
+
+- **Step 1** with `state.mode === "idea"` returns `nextStep: 2` and asks for no intake. Step 0 returns `nextStep: 2` when `mode: "idea"` is already in state.
+- **Step 5** returns `nextStep: 5` until it gets `pressureTestVerdict`. `"Strong"` returns `nextStep: 6` when `includesImplementation === true`, else `nextStep: 7`; `"Weak"` returns 4; `"Pivot"` ends the run.
 
 ### Gate policy
 

@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.31.0
+# pnCore v0.32.0
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -178,7 +178,7 @@ More prompts: [docs/how-to-use-guide.md](docs/how-to-use-guide.md).
 
 ## Workflows
 
-<!-- pn:reviewed 2026-12-17 -->
+<!-- pn:reviewed 2026-12-21 -->
 
 <p align="center">
   <img src="docs/readme/04_full_dev_lanes.svg" width="850" alt="You start /pn-build. The MCP runs discovery and plan. On involved intent you pass the skeptic gate. Specialists build. The MCP reviews. A step only counts once its gate passes; /pn-deliver waits as the next named step.">

@@ -2107,3 +2107,77 @@ describe("harness-correct model hints (ADR-0030)", () => {
     expect(s!.effort).toBe("high");
   });
 });
+
+describe("instruction text never routes (WR-39)", () => {
+  const types = Object.keys(workflowSteps) as WorkflowType[];
+
+  it.each(types)("%s: no instruction names a later step the table does not point to", (wt) => {
+    workflowSteps[wt].forEach((def, i) => {
+      const named = [...def.instruction.matchAll(/workflow_step\(\s*step\s*=\s*(\d+)/g)].map((m) =>
+        Number(m[1])
+      );
+      expect(
+        named.filter((n) => n > i && n !== def.nextStep),
+        `${wt} step ${i}`
+      ).toEqual([]);
+      expect(def.instruction, `${wt} step ${i}`).not.toMatch(
+        /skip (this )?step\b|skip when state|conditional step/i
+      );
+    });
+  });
+});
+
+describe("business_strategy routing in code (WR-39)", () => {
+  const step = (n: number, state: Record<string, unknown>) =>
+    getWorkflowStep("business_strategy", n, state) as WorkflowStepResult & { error?: string };
+  const strong = { grillComplete: true, pressureTestVerdict: "Strong" };
+
+  it("routes idea mode past codebase intake from step 0 and step 1", () => {
+    expect(step(0, {}).nextStep).toBe(1);
+    const s0 = step(0, { mode: "idea" });
+    expect([s0.nextStep, s0.gate]).toEqual([2, "human"]);
+    expect(s0.requiredInputs).toEqual(["framing"]);
+    const s1 = step(1, { mode: "idea", framing: "f" });
+    expect([s1.nextStep, s1.gate]).toEqual([2, "model"]);
+    expect(s1.instruction).not.toContain("pn-codebase-to-strategy");
+    expect(step(1, { mode: "codebase", framing: "f" }).instruction).toContain(
+      "pn-codebase-to-strategy"
+    );
+  });
+
+  it("refuses an unknown mode or verdict instead of taking a default route", () => {
+    expect(step(1, { mode: "Idea", framing: "f" }).error).toMatch(/mode must be one of/);
+    expect(step(5, { grillComplete: true, pressureTestVerdict: "strong" }).error).toMatch(
+      /pressureTestVerdict must be one of/
+    );
+  });
+
+  it("keeps step 5 open until it has a verdict, then routes Strong by includesImplementation", () => {
+    const open = step(5, { grillComplete: true });
+    expect([open.nextStep, open.gate, open.done]).toEqual([5, "human", false]);
+    expect(open.requiredInputs).toEqual(["pressureTestVerdict"]);
+    expect(step(5, { ...strong, includesImplementation: true }).nextStep).toBe(6);
+    expect(step(5, strong).nextStep).toBe(7);
+    expect(step(5, { ...strong, includesImplementation: "true" }).nextStep).toBe(7);
+  });
+
+  it.each([6, 7, 8])("step %i refuses every verdict but Strong", (n) => {
+    for (const v of ["Weak", "Pivot"]) {
+      expect(step(n, { pressureTestVerdict: v, verdictLocked: true }).error).toMatch(
+        /Only a Strong verdict passes step 5/
+      );
+    }
+    expect(step(n, { ...strong, verdictLocked: true }).error).toBeUndefined();
+  });
+
+  it.each([7, 8])("step %i needs a passing skeptic verdict when a plan is included", (n) => {
+    const planned = { ...strong, includesImplementation: true, verdictLocked: true };
+    const record = (verdict: string) => ({ verdict, gate_id: "g", confirmed_at: "t" });
+    for (const v of [undefined, "revise", "skipped", true, record("revise")]) {
+      expect(step(n, { ...planned, skepticVerdict: v }).error).toMatch(/skepticVerdict is/);
+    }
+    for (const v of ["proceed", "conditional_go", record("proceed")]) {
+      expect(step(n, { ...planned, skepticVerdict: v }).error).toBeUndefined();
+    }
+  });
+});

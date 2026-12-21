@@ -3,7 +3,7 @@
   "workflowType": "business_strategy",
   "source": "recorded",
   "runId": "traj-business-strategy-weak-loop",
-  "recordedAt": "2026-09-14T13:20:48.005Z",
+  "recordedAt": "2026-12-21T00:23:31.814Z",
   "steps": [
     {
       "step": 0,
@@ -20,7 +20,8 @@
       "step": 1,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll"
       },
       "expect": {
@@ -33,8 +34,10 @@
       "step": 2,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
-        "framing": "Enter EU mid-market payroll"
+        "mode": "codebase",
+        "repoPath": ".",
+        "framing": "Enter EU mid-market payroll",
+        "selectedAngle": "a1"
       },
       "expect": {
         "nextStep": 3,
@@ -46,9 +49,11 @@
       "step": 3,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md"
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl"
       },
       "expect": {
         "nextStep": 4,
@@ -60,13 +65,19 @@
       "step": 4,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ]
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true
       },
       "expect": {
         "nextStep": 5,
@@ -78,13 +89,44 @@
       "step": 5,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ],
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
+        "grillComplete": true
+      },
+      "expect": {
+        "nextStep": 5,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 5,
+      "state": {
+        "run_id": "traj-business-strategy-weak-loop",
+        "mode": "codebase",
+        "repoPath": ".",
+        "framing": "Enter EU mid-market payroll",
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
         "grillComplete": true,
         "pressureTestVerdict": "Weak"
       },
@@ -98,16 +140,20 @@
       "step": 4,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ],
-        "grillComplete": false,
-        "pressureTestVerdict": "Weak",
-        "discussionIterations": 1
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
+        "grillComplete": false
       },
       "expect": {
         "nextStep": 5,
@@ -119,16 +165,46 @@
       "step": 5,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ],
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
+        "grillComplete": true
+      },
+      "expect": {
+        "nextStep": 5,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 5,
+      "state": {
+        "run_id": "traj-business-strategy-weak-loop",
+        "mode": "codebase",
+        "repoPath": ".",
+        "framing": "Enter EU mid-market payroll",
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
         "grillComplete": true,
-        "pressureTestVerdict": "Strong",
-        "discussionIterations": 1
+        "pressureTestVerdict": "Strong"
       },
       "expect": {
         "nextStep": 6,
@@ -140,16 +216,21 @@
       "step": 6,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ],
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
         "grillComplete": true,
-        "pressureTestVerdict": "Strong",
-        "discussionIterations": 1
+        "pressureTestVerdict": "Strong"
       },
       "expect": {
         "nextStep": 7,
@@ -161,16 +242,22 @@
       "step": 7,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ],
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
         "grillComplete": true,
         "pressureTestVerdict": "Strong",
-        "discussionIterations": 1
+        "skepticVerdict": "proceed"
       },
       "expect": {
         "nextStep": 8,
@@ -182,16 +269,22 @@
       "step": 8,
       "state": {
         "run_id": "traj-business-strategy-weak-loop",
-        "mode": "thesis",
+        "mode": "codebase",
+        "repoPath": ".",
         "framing": "Enter EU mid-market payroll",
-        "evidenceLogPath": "docs/strategy/evidence.md",
-        "frames": [
-          "porter",
-          "jtbd"
-        ],
+        "selectedAngle": "a1",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": true,
         "grillComplete": true,
         "pressureTestVerdict": "Strong",
-        "discussionIterations": 1,
+        "skepticVerdict": "proceed",
         "verdictLocked": true
       },
       "expect": {

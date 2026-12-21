@@ -1,0 +1,178 @@
+{
+  "name": "business-strategy-idea-mode",
+  "workflowType": "business_strategy",
+  "source": "recorded",
+  "runId": "traj-business-strategy-idea-mode",
+  "recordedAt": "2026-12-21T00:23:31.896Z",
+  "steps": [
+    {
+      "step": 0,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode"
+      },
+      "expect": {
+        "nextStep": 1,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 1,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll"
+      },
+      "expect": {
+        "nextStep": 2,
+        "gate": "model",
+        "done": false
+      }
+    },
+    {
+      "step": 2,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll"
+      },
+      "expect": {
+        "nextStep": 3,
+        "gate": "model",
+        "done": false
+      }
+    },
+    {
+      "step": 3,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl"
+      },
+      "expect": {
+        "nextStep": 4,
+        "gate": "model",
+        "done": false
+      }
+    },
+    {
+      "step": 4,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": false
+      },
+      "expect": {
+        "nextStep": 5,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 5,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": false,
+        "grillComplete": true
+      },
+      "expect": {
+        "nextStep": 5,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 5,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": false,
+        "grillComplete": true,
+        "pressureTestVerdict": "Strong"
+      },
+      "expect": {
+        "nextStep": 7,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 7,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": false,
+        "grillComplete": true,
+        "pressureTestVerdict": "Strong"
+      },
+      "expect": {
+        "nextStep": 8,
+        "gate": "human",
+        "done": false
+      }
+    },
+    {
+      "step": 8,
+      "state": {
+        "run_id": "traj-business-strategy-idea-mode",
+        "mode": "idea",
+        "framing": "Enter EU mid-market payroll",
+        "evidenceLogPath": ".pncore/workflow-handoff.jsonl",
+        "frames": {
+          "market_sizing": "m",
+          "comps": "c",
+          "jtbd": "j",
+          "biz_model": "b",
+          "risks": "r"
+        },
+        "includesImplementation": false,
+        "grillComplete": true,
+        "pressureTestVerdict": "Strong",
+        "verdictLocked": true
+      },
+      "expect": {
+        "nextStep": 8,
+        "gate": "model",
+        "done": true
+      }
+    }
+  ]
+}
