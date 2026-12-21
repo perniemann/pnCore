@@ -441,6 +441,136 @@ describe("workflow_step: engine-owned gate inputs (ADR-0033)", () => {
     expect(body(reused).error).toMatch(/already consumed/);
   });
 
+  const confirm = async (
+    runId: string,
+    workflowType: "design" | "full_dev",
+    step: number,
+    verdict: "proceed" | "revise" | "conditional_go",
+    gate_type: "skeptic" | "plan" = "skeptic"
+  ) => {
+    const r = body(
+      await h.handleWorkflowConfirm({
+        question: "Q?",
+        options: ["proceed", "revise"],
+        context: "c",
+        gate_type,
+        verdict,
+        run_id: runId,
+        workflowType,
+        step,
+      })
+    );
+    return { verdict, gate_id: r.gate_id as string, confirmed_at: "t" };
+  };
+
+  it.each([
+    ["default", {}],
+    ["involved", { intent: "involved" }],
+  ])(
+    "%s: a revise record loops back, counts, and never advances (ADR-0034)",
+    async (_mode, extra) => {
+      writeRunLog([{ ...served("R1", "design", 3, 4), ...extra }]);
+      const base = { run_id: "R1", buildComplete: true, ...extra };
+      const step = (n: number, state: Record<string, unknown>) =>
+        h.handleWorkflowStep({ workflowType: "design", step: n, state: { ...base, ...state } });
+
+      expect(body(await step(4, {})).nextStep).toBe(5);
+      const first = await confirm("R1", "design", 4, "revise");
+      const blocked = await step(5, { skepticOutputPassed: first, skepticOutputVerdict: "v" });
+      expect(code(blocked)).toBe("INVALID_STATE");
+      expect(body(blocked).error).toMatch(/verdict "revise".*call step 4 with this record/);
+
+      const looped = await step(4, { skepticOutputPassed: { ...first, go_no_go: "go" } });
+      expect(body(looped).nextStep).toBe(3);
+      expect(body(await step(4, {})).nextStep).toBe(5);
+      const second = await confirm("R1", "design", 4, "revise");
+      expect(body(await step(4, { skepticOutputPassed: second })).nextStep).toBe(3);
+      // Two served loop-backs: the third needs a ticket.
+      const third = await confirm("R1", "design", 4, "revise");
+      expect(code(await step(4, { skepticOutputPassed: third }))).toBe("APPROVAL_REQUIRED");
+
+      const pass = await confirm("R1", "design", 4, "conditional_go");
+      expect(
+        body(await step(5, { skepticOutputPassed: pass, skepticOutputVerdict: "v" })).done
+      ).toBe(true);
+    }
+  );
+
+  it("default mode: the logged verdict beats the one the caller wrote (ADR-0034)", async () => {
+    writeRunLog([served("V1", "design", 1, 2)]);
+    const gate = await confirm("V1", "design", 1, "revise");
+    const r = await h.handleWorkflowStep({
+      workflowType: "design",
+      step: 2,
+      state: {
+        run_id: "V1",
+        plan: "p",
+        skepticPassed: { ...gate, verdict: "proceed", go_no_go: "go" },
+        skepticVerdict: "proceed",
+      },
+    });
+    expect(code(r)).toBe("INVALID_STATE");
+    expect(body(r).error).toMatch(/skepticPassed is a no_go gate \(verdict "revise"\)/);
+  });
+
+  it("default mode: a no-go ticket string is validated, and a real one is consumed", async () => {
+    await load({ PNCORE_APPROVAL_TOKEN: "t" });
+    writeRunLog([served("T1", "design", 1, 2)]);
+    const skepticPassed = await confirm("T1", "design", 1, "revise");
+    const step = (pncoreHumanGateTicket: string) =>
+      h.handleWorkflowStep({
+        workflowType: "design",
+        step: 2,
+        state: {
+          run_id: "T1",
+          plan: "p",
+          skepticPassed,
+          skepticVerdict: "revise",
+          pncoreHumanGateTicket,
+        },
+      });
+    expect((await step("made-up")).isError).toBe(true);
+    const ticket = body(
+      await h.handleApprovalCheckpoint({
+        approval_token: "t",
+        action_label: "accept the risk",
+        workflow_type: "design",
+        workflow_step: 2,
+        run_id: "T1",
+      })
+    ).pncoreHumanGateTicket as string;
+    expect(body(await step(ticket)).nextStep).toBe(3);
+    expect(body(await step(ticket)).error).toMatch(/already consumed/);
+  });
+
+  it("disposeVerify without strict records: only gates bound to this run earn the human half", async () => {
+    await load({ PNCORE_DISPOSE_VERIFY: "1" });
+    writeRunLog([served("A1", "full_dev", 5, 6), served("A2", "full_dev", 5, 6)]);
+    const reviewComplete = await confirm("A1", "full_dev", 5, "proceed", "plan");
+    const skepticOutputPassed = await confirm("A1", "full_dev", 5, "proceed");
+    const acceptance = async (run_id: string, state: Record<string, unknown>) =>
+      body(
+        await h.handleWorkflowStep({
+          workflowType: "full_dev",
+          step: 6,
+          state: { run_id, ...state },
+        })
+      ).acceptance as { humanEarned: boolean; reasons: string[] };
+
+    const bound = await acceptance("A1", { reviewComplete, skepticOutputPassed });
+    expect(bound.humanEarned).toBe(true);
+    const foreign = await acceptance("A2", { reviewComplete, skepticOutputPassed });
+    expect(foreign.humanEarned).toBe(false);
+    expect(foreign.reasons).toContain(
+      `reviewComplete_gate_unverified:${reviewComplete.gate_id as string}`
+    );
+    const shared = await acceptance("A1", {
+      reviewComplete,
+      skepticOutputPassed: reviewComplete,
+    });
+    expect(shared.humanEarned).toBe(false);
+  });
+
   it("refuses a step that drops the latched involved intent", async () => {
     writeRunLog([{ ...served("I1", "design", 1, 2), intent: "involved" }]);
     const r = await h.handleWorkflowStep({

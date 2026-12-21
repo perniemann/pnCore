@@ -427,7 +427,7 @@ When **`disposeVerify`** is true (`PNCORE_FEATURES` or `PNCORE_DISPOSE_VERIFY=1`
 
 - Call **`workflow_verify`** with a catalog `commandId` (`npm_test`, `npm_test_full`, `npm_validate`, `ruff_check`, `pytest`). The server runs argv with **no shell**. A red suite is a completed verify (`ok: true`, `exitCode !== 0`).
 - Tournament step 2 requires **`verifyAttestationIds`** (or `objectiveGateResults[].attestationId`). The server computes `passed` from attested `exitCode`. Agent-supplied `passed` is ignored.
-- **`workflow_step`** may return **`acceptance`**: `{ phasesPassed, verifyEarned, humanEarned, accepted, reasons[], scope? }`. `accepted === false` with `phasesPassed === true` is a first-class result (all candidates red). `scope` (`source` < `static` < `runtime` < `product`) is the strongest evidence the server holds; the server never earns more than `static`.
+- **`workflow_step`** may return **`acceptance`**: `{ phasesPassed, verifyEarned, humanEarned, accepted, reasons[], scope? }`. `accepted === false` with `phasesPassed === true` is a first-class result (all candidates red). `scope` (`source` < `static` < `runtime` < `product`) is the strongest evidence the server holds; the server never earns more than `static`. `humanEarned` needs `reviewComplete` and `skepticOutputPassed` records whose gates are bound to this run in the gate log (the strict binding rules below, checked in every mode); otherwise `reasons` names `<key>_gate_unverified:<gate_id>`. It does not prove that a person answered.
 - **full_dev step 6** returns `acceptance: "unearned"` (a string, no event written) when neither `disposeVerify` nor `strictSkepticGates` is on; the delivery ledger in the instruction is then the only acceptance record.
 - Query attestations with **`workflow_run_query`** (`run_id`). Events live in `.pncore/run-events.jsonl` (`PNCORE_RUN_EVENTS_PATH`).
 
@@ -490,14 +490,23 @@ When a loop advances a plan phase, cross-link `STATE.md` **Current status** with
 
 Use MCP tool **`gate_log_append`** to append JSON lines (default **`.pncore/gate-log.jsonl`**) with `timestamp`, `gate_type`, `workflowType`, `step`, `outcome`, optional `action_label`, and optional **`run_id`** for audit trails beyond `approval_checkpoint` and workflow run logs.
 
+## Gate verdicts (ADR-0034)
+
+A gate record is `{ verdict, gate_id, confirmed_at }`. In every mode:
+
+- When the `gate_id` is in the gate log, the logged verdict decides, not the one in the record.
+- `verdict: "revise"` never advances. At `design` step 4 and `engine_feature` step 3 a `skepticOutputPassed` record with it sends the run back to build and counts as a loop. Every other consuming step refuses it.
+- To go on against a `revise`, confirm a new gate with verdict `conditional_go` after the person accepts the risk, or pass an `approval_checkpoint` ticket.
+- `go_no_go` is not part of the record. An older caller's `"no_go"` still blocks; `"go"` changes nothing.
+
 ## Strict gate records: binding (ADR-0033)
 
-Under strict gate records (`strictSkepticGates` on, or `intent: "involved"`), every human-gated key is a record `{ verdict, go_no_go, gate_id, confirmed_at }` from `workflow_confirm`: `skepticPassed`, `skepticOutputPassed`, `reviewComplete`, `reviewPassed`, `ipClearance`, `qcPassed`, `signOffConfirmed`, `verdictLocked`, `specConfirmed`, `planConfirmed`, `scopeConfirmed`, `routeConfirmed`. `workflow_step` refuses a record unless the gate log holds its `gate_id` with:
+Under strict gate records (`strictSkepticGates` on, or `intent: "involved"`), every human-gated key is a record `{ verdict, gate_id, confirmed_at }` from `workflow_confirm`: `skepticPassed`, `skepticOutputPassed`, `reviewComplete`, `reviewPassed`, `ipClearance`, `qcPassed`, `signOffConfirmed`, `verdictLocked`, `specConfirmed`, `planConfirmed`, `scopeConfirmed`, `routeConfirmed`. `workflow_step` refuses a record unless the gate log holds its `gate_id` with:
 
 - the same `verdict` (a gate logged without a verdict backs nothing);
 - `run_id`, `workflow_type` and `step` from the `workflow_confirm` call, matching this run and workflow type, at or before the consuming step;
 - a gate type that fits the key: `skepticPassed` and `skepticOutputPassed` need `gate_type: "skeptic"`, every other key refuses a skeptic gate;
-- single use: one `gate_id` backs one key, in the same state and across the run (the run log records `gateRecords` per step).
+- single use: one `gate_id` backs one key, in the same state and across the run (the run log records `gateRecords` per step). A gate that sent the run back from a step does not back that step again.
 
 Probe phase: with the run log on, a `probeResult` counts only after the engine served the probe phase at that step in this run, and the server measures the minutes from that entry. Once served, the probe must be answered.
 

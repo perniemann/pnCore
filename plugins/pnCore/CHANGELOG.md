@@ -4,6 +4,26 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.33.0] - 2026-12-21
+
+Acceptance and routing read the gate log (ADR-0034). War-room item WR-45.
+
+### Changed
+
+- **A `revise` gate never advances, in any mode.** The consuming step refuses the record. At `design` step 4 and `engine_feature` step 3 it sends the run back to build and counts toward the loop cap. Going on against it takes a new gate with verdict `conditional_go` or an `approval_checkpoint` ticket.
+- **The logged verdict decides.** A record whose `gate_id` is in the gate log takes the verdict logged there.
+- **Gate records are checked before the step is computed.** A forged record no longer spends a loop-cap ticket before it is refused.
+
+### Fixed
+
+- **`humanEarned` no longer comes from the shape of a record.** With `disposeVerify` on and strict records off, an invented `gate_id` returned `accepted: true`. Both delivery gates now need a gate bound to this run; `reasons` names each one that is not.
+- **Strict records fail closed when the gate log path is unsafe.** The check was skipped.
+- **A looped gate is spent.** Under strict records the gate that sent the run back cannot back the same step again.
+
+### Removed
+
+- **`go_no_go` in gate records.** Step text asks for `{ verdict, gate_id, confirmed_at }`. A `"no_go"` from an older caller still blocks. The skeptic report contract keeps its own `go_no_go`.
+
 ## [0.32.0] - 2026-12-21
 
 `business_strategy` routes in code, not in instruction text (ADR-0004 amendment). War-room item WR-39, picked by Per on 2026-12-17.

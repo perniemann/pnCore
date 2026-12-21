@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.32.0
+# pnCore v0.33.0
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -214,6 +214,8 @@ Also on the engine: `prompt_optimize`, `visual_tweak`, `game_feature`, `engine_f
 | 4 | You | **Involved:** skeptic latches plan to build (`workflow_confirm`); not a peer step. |
 | 5 | MCP | Specialists build; UI assets when in scope. |
 | 6 | MCP | Review + optimize against the plan. |
+
+A skeptic gate that says `revise` does not advance the run. `design` and `engine_feature` go back to build, and the engine counts the loop; every other step waits for a new gate or an `approval_checkpoint` ticket.
 
 Tool steps are 0-based. Resume after disconnect: `workflow_state_save` then `workflow_state_load`. Schema: `pn-core://reference/workflow-state-schema.md`.
 

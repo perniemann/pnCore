@@ -11,6 +11,7 @@ import {
   SKEPTIC_GATE_KEYS,
   isSkepticGateRecord,
   strictGateRecordsRequired,
+  type SkepticGateRecord,
 } from "./skeptic-gate-state.js";
 
 const SCAN_BYTES = 786_432;
@@ -157,10 +158,8 @@ export type GateBindingContext = {
 };
 
 /**
- * Under strict gate records (ADR-0025, bound by ADR-0033), every gate record in state must name a
- * gate_id that workflow_confirm logged for this run, this workflow type and a step at or before
- * this one, with the same verdict and a gate type that fits the key. One gate_id backs one key:
- * not two keys in the same state, and not a key other than the one it first backed in this run.
+ * Under strict gate records (ADR-0025, bound by ADR-0033) the first unproven gate record refuses
+ * the step. Outside strict records nothing is refused here; acceptance reads the same check.
  */
 export function gateRecordProvenanceError(
   state: Record<string, unknown>,
@@ -168,6 +167,40 @@ export function gateRecordProvenanceError(
   ctx: GateBindingContext
 ): string | undefined {
   if (!strictGateRecordsRequired(state)) return undefined;
+  return Object.values(gateRecordProblems(state, entries, ctx))[0];
+}
+
+/**
+ * The logged verdict decides (ADR-0034): a gate record whose gate_id is in the gate log takes the
+ * verdict workflow_confirm logged, not the one the caller wrote next to the id.
+ */
+export function withLoggedVerdicts(
+  state: Record<string, unknown>,
+  entries: Map<string, GateLogEntry>
+): Record<string, unknown> {
+  let out = state;
+  for (const key of GATE_RECORD_KEYS) {
+    const val = state[key];
+    if (!isSkepticGateRecord(val)) continue;
+    const verdict = entries.get(val.gate_id)?.verdict;
+    if (verdict === undefined || verdict === val.verdict) continue;
+    out = { ...out, [key]: { ...val, verdict } };
+  }
+  return out;
+}
+
+/**
+ * Gate key → why its record is not proven, for every gate record in state, in every mode. A record
+ * is proven when its gate_id is one workflow_confirm logged for this run, this workflow type and a
+ * step at or before this one, with the same verdict and a gate type that fits the key. One gate_id
+ * backs one key: not two keys in the same state, not a key other than the one it first backed in
+ * this run, and not the same key again after it sent the run back from this step.
+ */
+export function gateRecordProblems(
+  state: Record<string, unknown>,
+  entries: Map<string, GateLogEntry>,
+  ctx: GateBindingContext
+): Record<string, string> {
   const firstKey = new Map<string, string>();
   for (const s of ctx.served) {
     for (const [key, id] of Object.entries(s.gateRecords ?? {})) {
@@ -175,9 +208,7 @@ export function gateRecordProvenanceError(
     }
   }
   const seen = new Map<string, string>();
-  for (const key of GATE_RECORD_KEYS) {
-    const val = state[key];
-    if (!isSkepticGateRecord(val)) continue;
+  const problem = (key: string, val: SkepticGateRecord): string | undefined => {
     const id = val.gate_id;
     const logged = entries.get(id);
     if (!logged) {
@@ -219,8 +250,29 @@ export function gateRecordProvenanceError(
     if (prior && prior !== key) {
       return `${key}.gate_id ${id} already backed ${prior} in this run. One gate backs one key.`;
     }
+    const loopedBack =
+      key === "skepticOutputPassed" &&
+      ctx.served.some(
+        (s) =>
+          s.workflowType === ctx.workflowType &&
+          s.step === ctx.step &&
+          s.nextStep != null &&
+          s.nextStep < s.step &&
+          s.gateRecords?.[key] === id
+      );
+    if (loopedBack) {
+      return `${key}.gate_id ${id} already sent this run back from step ${ctx.step}. Run the skeptic on the rebuilt output and call workflow_confirm for a new gate.`;
+    }
+    return undefined;
+  };
+  const out: Record<string, string> = {};
+  for (const key of GATE_RECORD_KEYS) {
+    const val = state[key];
+    if (!isSkepticGateRecord(val)) continue;
+    const p = problem(key, val);
+    if (p) out[key] = p;
   }
-  return undefined;
+  return out;
 }
 
 /**

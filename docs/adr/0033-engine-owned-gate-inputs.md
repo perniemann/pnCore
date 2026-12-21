@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-17. War-room items WR-1 and WR-32, picked by Per on 2026-12-05, built under full auto. Amends ADR-0025 (step sequencing and gate provenance) and ADR-0030 (probe phase).
+Accepted, 2026-12-17. War-room items WR-1 and WR-32, picked by Per on 2026-12-05, built under full auto. Amends ADR-0025 (step sequencing and gate provenance) and ADR-0030 (probe phase). Amended by [ADR-0034](./0034-acceptance-and-routing-read-the-gate-log.md) (2026-12-21): acceptance and routing read the logged gate, and a `revise` verdict never advances.
 
 ## Context
 
