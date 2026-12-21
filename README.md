@@ -215,6 +215,8 @@ Also on the engine: `prompt_optimize`, `visual_tweak`, `game_feature`, `engine_f
 | 5 | MCP | Specialists build; UI assets when in scope. |
 | 6 | MCP | Review + optimize against the plan. |
 
+A skeptic gate that says `revise` does not advance the run. `design` and `engine_feature` go back to build, and the engine counts the loop; every other step waits for a new gate or an `approval_checkpoint` ticket.
+
 Tool steps are 0-based. Resume after disconnect: `workflow_state_save` then `workflow_state_load`. Schema: `pn-core://reference/workflow-state-schema.md`.
 
 After the run, `/pn-deliver` is the next named workflow if you need a handoff pack (or `/pn-frontend-audit` for a scored quality gate).
