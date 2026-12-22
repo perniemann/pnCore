@@ -1,6 +1,6 @@
 ---
 title: Companion MCP catalog
-updated: 2026-09-17
+updated: 2026-12-22
 ---
 
 # Companion MCP catalog
@@ -24,6 +24,7 @@ MCP servers that pair well with **pnCore**: research, UI libraries, testing, pay
 | **n8n** | Workflow automation; expose workflows as MCP tools | [MCP Server Trigger](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-langchain.mcptrigger), [MCP Client Tool](https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.toolmcp) | `pn-n8n-patterns` |
 | **ChiR24/Unreal_mcp** | Unreal Engine 5.0–5.8 automation via the `McpAutomationBridge` plugin | Native: enable **Native MCP** and connect to `http://localhost:3000/mcp`; bridge: `npx -y unreal-engine-mcp-server`, [ChiR24/Unreal_mcp](https://github.com/ChiR24/Unreal_mcp) | Load `pn-engine-mcp`, then `pn-unreal-dev` |
 | **Blender MCP** (official) | Live Blender control and Python API access; requires Blender 5.1+ | Install the add-on and server from [Blender Lab](https://www.blender.org/lab/mcp-server/). **Isolate generated-code execution.** | `pn-blender-scripting` |
+| **Sculta** (pre-1.0) | Headless hard-surface modelling: primitives, booleans, bevels, GLB and STL export. No rigging or animation; keep Blender for those | `npx -y -p sculta-3d@0.4.7 sculta-mcp --root /absolute/project/path`, [Sculta](https://github.com/wrong-nebula/sculta). **Always set `--root`:** without it the server writes to any path. Keep the pin: the upstream README describes unreleased features, and 0.4.7 rejects `assert`. GPL-3.0-or-later: run it as a separate process, do not copy its code or skill text into pnCore | `pn-blender-scripting` |
 | **Coding-Solo/godot-mcp** | External CLI bridge for Godot 4.x; editor launch, project runs, logs, scenes, and nodes | `npx -y github:Coding-Solo/godot-mcp`; set `GODOT_PATH`, [Coding-Solo/godot-mcp](https://github.com/Coding-Solo/godot-mcp) | Load `pn-engine-mcp`, then `pn-godot-dev` |
 | **3ddelano/gdai-mcp** | Live editor control for Godot 4.1+: scene tree, scripts, debugger, and screenshots | Follow the [GDAI installation guide](https://gdaimcp.com/docs/installation); keep the editor plugin running | Load `pn-engine-mcp`, then `pn-godot-dev` |
 
