@@ -2,6 +2,7 @@
  * Server-written verify attestations. Agents cannot invent kind=verify rows.
  */
 import type { AcceptanceScope } from "./acceptance.js";
+import type { TreeSubject } from "./tree-subject.js";
 /**
  * Why a verify did not pass. Diagnostic only: gates still pass on exit 0 alone, and no class
  * refunds an attempt or relaxes a gate.
@@ -64,6 +65,10 @@ export type GateReport = {
     spawnError?: string;
     preflightId?: string;
     owner?: string;
+    /** Tree the command ran on, taken before the spawn (ADR-0035). Absent outside a git repo. */
+    subject?: TreeSubject;
+    /** The command changed the tree it ran on: a pass then proves nothing about any tree. */
+    treeChanged?: boolean;
 };
 export type RunEvent = GateReport | PreflightEvent | {
     kind: "acceptance";
@@ -95,5 +100,14 @@ export declare function readRunEvents(run_id: string, opts?: {
 } | {
     error: string;
 };
+/**
+ * Every verify report in the events file, oldest first. Gates read the whole file: a tail read
+ * would let an early red fall out of view (ADR-0035).
+ */
+export declare function readAllVerifyReports(filePath?: string): GateReport[];
 export declare function loadGateReport(attestationId: string, filePath?: string): GateReport | undefined;
+/** Commands that run a test suite. When one is detected for a cwd, acceptance requires it. */
+export declare const TEST_COMMAND_IDS: readonly string[];
+/** One verify command in one directory: the unit reports are grouped by for scoring. */
+export declare function verifyCommandKey(r: Pick<GateReport, "cwd" | "commandId" | "argv">): string;
 export declare function gatePassed(report: GateReport): boolean;

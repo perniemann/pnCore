@@ -2,7 +2,7 @@
  * Server-written verify attestations. Agents cannot invent kind=verify rows.
  */
 import { randomUUID } from "crypto";
-import { appendFileSync, existsSync, mkdirSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { dirname } from "path";
 import { readFileTail } from "./file-tail.js";
 import { resolveSafePath } from "./safe-path.js";
@@ -84,20 +84,39 @@ export function readRunEvents(run_id, opts) {
     const cap = opts?.limit && opts.limit > 0 ? Math.min(opts.limit, 200) : 80;
     return { events: matched.slice(-cap), path: safe.resolved };
 }
-export function loadGateReport(attestationId, filePath) {
+/**
+ * Every verify report in the events file, oldest first. Gates read the whole file: a tail read
+ * would let an early red fall out of view (ADR-0035).
+ */
+export function readAllVerifyReports(filePath) {
     const rel = filePath ?? defaultRunEventsPath();
     const safe = resolveSafePath(rel);
     if ("error" in safe || !existsSync(safe.resolved))
-        return undefined;
-    const raw = readFileTail(safe.resolved, SCAN_MAX);
+        return [];
+    const out = [];
+    for (const line of readFileSync(safe.resolved, "utf-8").split("\n")) {
+        const t = line.trim();
+        if (!t)
+            continue;
+        const ev = parseEvent(t);
+        if (ev && ev.kind === "verify")
+            out.push(ev);
+    }
+    return out;
+}
+export function loadGateReport(attestationId, filePath) {
     let found;
-    for (const line of raw.split("\n")) {
-        const ev = parseEvent(line.trim());
-        if (ev && ev.kind === "verify" && ev.attestationId === attestationId) {
+    for (const ev of readAllVerifyReports(filePath)) {
+        if (ev.attestationId === attestationId)
             found = ev;
-        }
     }
     return found;
+}
+/** Commands that run a test suite. When one is detected for a cwd, acceptance requires it. */
+export const TEST_COMMAND_IDS = ["npm_test", "npm_test_full", "pytest"];
+/** One verify command in one directory: the unit reports are grouped by for scoring. */
+export function verifyCommandKey(r) {
+    return `${r.cwd}\0${r.commandId ?? r.argv.join(" ")}`;
 }
 export function gatePassed(report) {
     return report.exitCode === 0 && report.timedOut === false;

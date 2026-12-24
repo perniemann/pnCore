@@ -124,7 +124,7 @@ const fullDevSteps = [
         requiredFromState: ["specialistList", "routeConfirmed"],
     },
     {
-        instruction: "Load get_command('pn-review'). Run review+optimize pass (quality gates, deslop, pn-reality-check). Apply best practices (pn-core://reference/best-practices.md). Fix and re-run once if issues found. Run get_skill('pn-skeptic-challenge') post-build. Run get_skill('pn-docs-sync'). Update the project-context file (or AGENTS.md pncore block) if scope changed. Output summary. After user confirms, call workflow_step(step=6) with state: { reviewComplete: <gate record>, skepticOutputPassed: <gate record>, verifyAttestationIds } (verifyAttestationIds from workflow_verify when disposeVerify is on)." +
+        instruction: "Load get_command('pn-review'). Run review+optimize pass (quality gates, deslop, pn-reality-check). Apply best practices (pn-core://reference/best-practices.md). Fix and re-run once if issues found. Run get_skill('pn-skeptic-challenge') post-build. Run get_skill('pn-docs-sync'). Update the project-context file (or AGENTS.md pncore block) if scope changed. Output summary. After user confirms, call workflow_step(step=6) with state: { reviewComplete: <gate record>, skepticOutputPassed: <gate record>, verifyAttestationIds } (verifyAttestationIds from workflow_verify when disposeVerify is on; acceptance scores every workflow_verify report of this run on the delivered tree, so run verify again after the last change, including the project's test command)." +
             RELEVANT_GUIDANCE_ONLY +
             GATE_STATE_FROM_CONFIRM,
         gate: "human",

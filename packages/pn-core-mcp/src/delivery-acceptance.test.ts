@@ -9,6 +9,10 @@ import {
   type GateReport,
 } from "./verify-attest.js";
 import { handleWorkflowStep } from "./tools/handlers.js";
+import { treeSubjects, type TreeSubject } from "./tree-subject.js";
+
+const TREE: TreeSubject = { headSha: "a".repeat(40), treeDigest: "1".repeat(64) };
+const OLD_TREE: TreeSubject = { headSha: "a".repeat(40), treeDigest: "0".repeat(64) };
 
 const events = ".pncore/test-delivery-events.jsonl";
 const runLog = ".pncore/test-delivery-runs.jsonl";
@@ -33,8 +37,10 @@ function attest(over: Partial<GateReport> = {}): string {
   appendRunEvent({
     kind: "verify",
     run_id: "run-ledger",
+    commandId: "npm_test",
     argv: ["npm", "test"],
     cwd: ".",
+    subject: TREE,
     exitCode: 0,
     timedOut: false,
     stdoutTail: "",
@@ -56,9 +62,12 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
     seedServedThroughStep5("run-ledger");
     vi.stubEnv("PNCORE_DISPOSE_VERIFY", "0");
     vi.stubEnv("PNCORE_STRICT_SKEPTIC_GATES", "0");
+    // The delivered tree is pinned: parallel test files write into the repository.
+    vi.spyOn(treeSubjects, "resolve").mockReturnValue(TREE);
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllEnvs();
     rmSync(events, { force: true });
     rmSync(runLog, { force: true });
@@ -192,9 +201,11 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
       expect.arrayContaining([
         "reviewComplete_not_structured",
         "skepticOutputPassed_missing",
-        "no_verify_attestations",
+        "run_id_missing",
       ])
     );
+    const none = fullDevAcceptance({ run_id: "run-ledger" });
+    expect(none !== "unearned" && none.reasons).toContain("no_verify_attestations");
     const noGo = fullDevAcceptance({ reviewComplete: gate("no_go"), skepticOutputPassed: gate() });
     expect(noGo !== "unearned" && noGo.reasons).toContain("reviewComplete_no_go");
     const softened = fullDevAcceptance(
@@ -202,6 +213,80 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
       {}
     );
     expect(softened).toMatchObject({ phasesPassed: false, humanEarned: false });
+  });
+
+  describe("ADR-0035: the run's whole record on the delivered tree decides", () => {
+    const base = { run_id: "run-ledger", reviewComplete: gate(), skepticOutputPassed: gate() };
+    const verify = (state: Record<string, unknown>) => {
+      vi.stubEnv("PNCORE_DISPOSE_VERIFY", "1");
+      const a = fullDevAcceptance({ ...base, ...state }, {});
+      if (a === "unearned") throw new Error("unexpected unearned");
+      return a;
+    };
+
+    it("an unlisted red on the delivered tree fails a listed green", () => {
+      const red = attest({ exitCode: 1, failureClass: "behavioral" });
+      const green = attest();
+      const a = verify({ verifyAttestationIds: [green] });
+      expect(a).toMatchObject({ verifyEarned: false, accepted: false, scope: "source" });
+      expect(a.reasons).toContain(`verify_failed:${red}:behavioral`);
+    });
+
+    it("a red on an earlier tree does not block a green on the delivered tree", () => {
+      attest({ exitCode: 1, subject: OLD_TREE });
+      const green = attest();
+      expect(verify({ verifyAttestationIds: [green] })).toMatchObject({
+        verifyEarned: true,
+        accepted: true,
+        scope: "static",
+      });
+    });
+
+    it("a red retry on the delivered tree outranks an earlier green on it", () => {
+      attest();
+      const red = attest({ exitCode: 1 });
+      expect(verify({}).reasons).toContain(`verify_failed:${red}:behavioral`);
+    });
+
+    it("a red filed under another run_id on the same tree still counts", () => {
+      const hidden = attest({ run_id: "throwaway", exitCode: 1 });
+      const green = attest();
+      const a = verify({ verifyAttestationIds: [green] });
+      expect(a.verifyEarned).toBe(false);
+      expect(a.reasons).toContain(`verify_failed:${hidden}:behavioral`);
+    });
+
+    it("a green only on an earlier tree is stale", () => {
+      const old = attest({ subject: OLD_TREE });
+      const a = verify({ verifyAttestationIds: [old] });
+      expect(a.verifyEarned).toBe(false);
+      expect(a.reasons).toContain("stale_attestation:npm_test");
+    });
+
+    it("a report without a tree is stale", () => {
+      attest({ subject: undefined });
+      expect(verify({}).reasons).toContain("stale_attestation:npm_test");
+    });
+
+    it("a green that changed its own tree proves nothing", () => {
+      const mutated = attest({ treeChanged: true });
+      expect(verify({}).reasons).toContain(`tree_changed_during_verify:${mutated}`);
+    });
+
+    it("a detected test command is required: a green lint alone earns nothing", () => {
+      attest({ commandId: "npm_validate", argv: ["npm", "run", "validate"] });
+      const a = verify({});
+      expect(a.verifyEarned).toBe(false);
+      expect(a.reasons.some((r) => r.startsWith("required_command_missing:"))).toBe(true);
+      attest();
+      expect(verify({}).verifyEarned).toBe(true);
+    });
+
+    it("no readable tree at acceptance time earns nothing", () => {
+      attest();
+      vi.mocked(treeSubjects.resolve).mockReturnValue(null);
+      expect(verify({}).reasons).toContain("tree_unavailable:npm_test");
+    });
   });
 
   it("step 0 and step 5 carry the relevance guidance; review stays a hard gate", () => {

@@ -13,3 +13,17 @@ import { type Acceptance } from "./acceptance.js";
  * that a person answered it.
  */
 export declare function fullDevAcceptance(state: Record<string, unknown>, gateProblems?: Readonly<Record<string, string>>): Acceptance | "unearned";
+/**
+ * Verify evidence for one run (ADR-0035, scoring rule b of the 2026-12-12 war room).
+ *
+ * The run's whole record counts, not the ids the model lists: `verifyAttestationIds` only has to
+ * name reports that exist and belong to the run. Reports are grouped per command and directory.
+ * For each group the reports on the delivered tree decide: a red on that tree outranks a green
+ * retry, and the red counts whichever run_id it was filed under. A group with no green from this
+ * run on the delivered tree is stale. Where a test command is detected for a directory, one must
+ * be green there.
+ */
+export declare function scoreRunVerify(state: Record<string, unknown>): {
+    earned: boolean;
+    reasons: string[];
+};

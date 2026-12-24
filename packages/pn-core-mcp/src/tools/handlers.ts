@@ -86,6 +86,7 @@ import {
   readRunEvents,
   type GateReport,
 } from "../verify-attest.js";
+import { sameTree, treeSubjects } from "../tree-subject.js";
 import { buildPreflightEvent } from "../verify-preflight.js";
 import { recordStateSave, resolveStatePath } from "../state-path.js";
 import {
@@ -1099,6 +1100,9 @@ export async function handleWorkflowVerify(args: ShapeArgs<typeof workflowVerify
     );
   }
 
+  // The tree is read before and after the spawn: a command that changes its own tree proves
+  // nothing about either one (ADR-0035).
+  const subjectBefore = treeSubjects.resolve(cwdSafe.resolved);
   const startedAt = new Date().toISOString();
   let spawned: SpawnVerifyResult & { spawnErrorCode?: string; spawnError?: string };
   try {
@@ -1114,6 +1118,7 @@ export async function handleWorkflowVerify(args: ShapeArgs<typeof workflowVerify
     spawned = spawnFailureResult(err);
   }
   const finishedAt = new Date().toISOString();
+  const subjectAfter = treeSubjects.resolve(cwdSafe.resolved);
   const report: GateReport = {
     kind: "verify",
     run_id: args.run_id,
@@ -1136,6 +1141,8 @@ export async function handleWorkflowVerify(args: ShapeArgs<typeof workflowVerify
     ...(spawned.spawnError ? { spawnError: spawned.spawnError } : {}),
     ...(preflightId ? { preflightId } : {}),
     ...(args.owner ? { owner: args.owner } : {}),
+    ...(subjectBefore ? { subject: subjectBefore } : {}),
+    ...(subjectBefore && !sameTree(subjectBefore, subjectAfter) ? { treeChanged: true } : {}),
   };
   const written = appendRunEvent(report);
   if ("error" in written) return mcpError("PATH_TRAVERSAL", written.error, {});
