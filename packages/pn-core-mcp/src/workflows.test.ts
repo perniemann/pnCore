@@ -734,10 +734,18 @@ describe("workflows contract", () => {
       expect(r.instruction).toContain("checkpoints");
     });
 
+    const pipelineSpec = {
+      tool: "hybrid",
+      models: [
+        { id: "veo-3.1-generate-001", kind: "video", source: "api" },
+        { id: "sdxl-base-1.0", kind: "image", source: "local", sha256: "ab".repeat(32) },
+      ],
+    };
+
     it("media_director step 4 is a model gate after plan + skeptic", () => {
       const result = getWorkflowStep("media_director", 4, {
         shotPlan: "3 segments",
-        pipelineSpec: "ComfyUI",
+        pipelineSpec,
         skepticPassed: true,
       });
       assertWorkflowStepResultShape(result);
@@ -746,10 +754,56 @@ describe("workflows contract", () => {
       expect(r.nextStep).toBe(5);
     });
 
+    it("media_director step 4 refuses a plan without pinned registry or hashed models (ADR-0036)", () => {
+      const at4 = (spec: unknown) =>
+        getWorkflowStep("media_director", 4, {
+          shotPlan: "3 segments",
+          pipelineSpec: spec,
+          skepticPassed: true,
+        });
+      const err = (spec: unknown) => {
+        const r = at4(spec);
+        expect(r).toHaveProperty("error");
+        return (r as { error: string }).error;
+      };
+      expect(err("ComfyUI")).toContain("pipelineSpec.models");
+      expect(err({ models: [] })).toContain("pipelineSpec.models");
+      const unknown = err({ models: [{ id: "sora-2", kind: "video", source: "api" }] });
+      expect(unknown).toContain('unknown model id "sora-2"');
+      expect(unknown).toContain("veo-3.1-generate-001");
+      expect(err({ models: [{ id: "veo-3.1-generate-001", kind: "image" }] })).toContain(
+        "is kind video, not image"
+      );
+      expect(err({ models: [{ id: "my-ckpt", kind: "image", source: "local" }] })).toContain(
+        "sha256"
+      );
+      expect(err({ models: [{ id: "x", kind: "hologram", source: "local" }] })).toContain("kind");
+      expect(err({ models: [{ id: "x", kind: "image", source: "cloud" }] })).toContain("source");
+    });
+
+    it("media_director step 5 refuses models the plan did not pin (ADR-0036)", () => {
+      const base = { produceComplete: true, outputPaths: ["assets/seg-01.mp4"], pipelineSpec };
+      const missing = getWorkflowStep("media_director", 5, base);
+      expect(missing).toHaveProperty("error");
+      const drift = getWorkflowStep("media_director", 5, {
+        ...base,
+        modelsUsed: ["veo-3.1-generate-001", "gemini-nano-banana-3"],
+      });
+      expect((drift as { error: string }).error).toContain("does not pin");
+      const noPlan = getWorkflowStep("media_director", 5, {
+        produceComplete: true,
+        outputPaths: ["assets/seg-01.mp4"],
+        modelsUsed: ["veo-3.1-generate-001"],
+      });
+      expect((noPlan as { error: string }).error).toContain("pipelineSpec.models");
+    });
+
     it("media_director step 5 is the mandatory human review gate", () => {
       const result = getWorkflowStep("media_director", 5, {
         produceComplete: true,
         outputPaths: ["assets/seg-01.mp4"],
+        modelsUsed: ["veo-3.1-generate-001", "sdxl-base-1.0"],
+        pipelineSpec,
       });
       assertWorkflowStepResultShape(result);
       const r = result as WorkflowStepResult;

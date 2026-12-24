@@ -1,0 +1,89 @@
+/**
+ * media_director model binding (WR-42 first part, ADR-0036).
+ *
+ * The plan pins every generative model the pipeline calls in `pipelineSpec.models`, and produce
+ * reports the ones it called in `modelsUsed`. The engine checks both:
+ * - an `api` model must be a registry id (ADR-0032) of the declared kind and not retired;
+ * - a `local` model (a ComfyUI checkpoint, VAE or LoRA) has no vendor id, so it is pinned by the
+ *   sha256 of its weights file instead;
+ * - produce may use only models the plan pinned, and an api id retired since planning is refused.
+ *
+ * The engine does not read local weights or watch the pipeline run: `modelsUsed` is what the
+ * model reports. What the check buys is that the report and the plan name the same, real models.
+ */
+import { MODEL_KINDS, MODEL_REGISTRY, modelIdProblem } from "./model-registry.js";
+const SHA256 = /^[a-f0-9]{64}$/i;
+function registeredIds(kind) {
+    const ids = MODEL_REGISTRY.filter((e) => e.kind === kind && e.status !== "retired").map((e) => e.id);
+    return ids.length > 0 ? ids.join(", ") : "none";
+}
+/** The pinned models of a plan, or why the plan does not pin them. */
+export function pinnedModels(pipelineSpec) {
+    const models = pipelineSpec && typeof pipelineSpec === "object" && !Array.isArray(pipelineSpec)
+        ? pipelineSpec.models
+        : undefined;
+    if (!Array.isArray(models) || models.length === 0) {
+        return {
+            error: "pipelineSpec.models must list every generative model the pipeline calls: [{ id, kind, source: 'api' | 'local', sha256? }].",
+        };
+    }
+    const out = [];
+    for (const [i, raw] of models.entries()) {
+        const m = (raw && typeof raw === "object" ? raw : {});
+        const id = typeof m.id === "string" ? m.id.trim() : "";
+        const kind = m.kind;
+        const source = m.source === undefined ? "api" : m.source;
+        if (!id)
+            return { error: `pipelineSpec.models[${i}] has no id.` };
+        if (!MODEL_KINDS.includes(kind)) {
+            return {
+                error: `pipelineSpec.models[${i}] (${id}): kind must be one of ${MODEL_KINDS.join(", ")}.`,
+            };
+        }
+        if (source === "api") {
+            const problem = modelIdProblem(id, kind);
+            if (problem) {
+                return {
+                    error: `pipelineSpec.models[${i}]: ${problem}. Registered ${kind} ids: ${registeredIds(kind)}. Local weights use source 'local' with their sha256.`,
+                };
+            }
+            out.push({ id, kind, source });
+        }
+        else if (source === "local") {
+            const sha = typeof m.sha256 === "string" ? m.sha256.trim() : "";
+            if (!SHA256.test(sha)) {
+                return {
+                    error: `pipelineSpec.models[${i}] (${id}): a local model is pinned by the sha256 of its weights file (64 hex characters).`,
+                };
+            }
+            out.push({ id, kind, source, sha256: sha.toLowerCase() });
+        }
+        else {
+            return { error: `pipelineSpec.models[${i}] (${id}): source must be 'api' or 'local'.` };
+        }
+    }
+    return out;
+}
+/** Why media_director may not enter `step`, or undefined. */
+export function mediaModelError(step, state) {
+    if (step !== 4 && step !== 5)
+        return undefined;
+    const pinned = pinnedModels(state.pipelineSpec);
+    if ("error" in pinned)
+        return `Step ${step} blocked: ${pinned.error}`;
+    if (step === 4)
+        return undefined;
+    const used = state.modelsUsed;
+    if (!Array.isArray(used) || used.length === 0) {
+        return "Step 5 blocked: modelsUsed must list the id of every model produce called, as pinned in pipelineSpec.models.";
+    }
+    const byId = new Map(pinned.map((m) => [m.id, m]));
+    for (const raw of used) {
+        const id = typeof raw === "string" ? raw.trim() : "";
+        const m = byId.get(id);
+        if (!m) {
+            return `Step 5 blocked: modelsUsed names ${JSON.stringify(raw)}, which pipelineSpec.models does not pin. Re-plan at step 3 to change models.`;
+        }
+    }
+    return undefined;
+}

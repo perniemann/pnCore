@@ -4,6 +4,15 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-24
+
+Media pipeline models bound to the registry (ADR-0036). War-room item WR-42, first part.
+
+### Changed
+
+- **`media_director` plans pin their models in state.** `pipelineSpec.models` lists every generative model as `{ id, kind, source, sha256? }`. An API model needs a registry id of the declared kind that is not retired; the refusal names the registered ids. Local weights (ComfyUI checkpoints, VAEs, LoRAs) are pinned by the sha256 of the file. Steps 4 and 5 refuse a plan without the list, including a plain-string `pipelineSpec`.
+- **Produce reports the models it called.** Step 5 needs `modelsUsed` and refuses an id the plan did not pin, or an API id retired since planning.
+
 ## [0.34.0] - 2026-12-24
 
 Verify evidence is the run's whole record on the delivered tree (ADR-0035). War-room item WR-6, first part.

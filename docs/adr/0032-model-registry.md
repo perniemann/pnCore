@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-15. War-room item WR-24, widened and decided unanimously on 2026-12-15. Amends ADR-0030 (per-harness model catalog).
+Accepted, 2026-12-15. War-room item WR-24, widened and decided unanimously on 2026-12-15. Amends ADR-0030 (per-harness model catalog). Extended by [ADR-0036](./0036-media-pipeline-models-bound-to-the-registry.md) (2026-12-24): `media_director` runs check their pinned model ids against the registry.
 
 ## Context
 

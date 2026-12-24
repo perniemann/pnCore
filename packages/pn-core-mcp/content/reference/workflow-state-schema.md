@@ -328,11 +328,11 @@ Opt-in deep flow for generative media (campaigns, film, ComfyUI/T2V pipelines). 
 | 1 | request | requiredTopics, grillComplete, ipClearance |
 | 2 | requiredTopics, grillComplete, ipClearance | briefPath, brief |
 | 3 | briefPath, brief | shotPlan, pipelineSpec, skepticPassed |
-| 4 | shotPlan, pipelineSpec, skepticPassed | produceComplete, outputPaths |
-| 5 | produceComplete, outputPaths | reviewPassed |
+| 4 | shotPlan, pipelineSpec (with `models`), skepticPassed | produceComplete, outputPaths, modelsUsed |
+| 5 | produceComplete, outputPaths, modelsUsed, pipelineSpec | reviewPassed |
 | 6 | reviewPassed | (summary; no new keys) |
 
-**State shape (media_director):** `{ run_id?, request?, grillTopics?, requiredTopics?, grillComplete?, ipClearance?, briefPath?, brief?, shotPlan?, pipelineSpec?, skepticPassed?, produceComplete?, outputPaths?, reviewPassed? }`
+**State shape (media_director):** `{ run_id?, request?, grillTopics?, requiredTopics?, grillComplete?, ipClearance?, briefPath?, brief?, shotPlan?, pipelineSpec?, skepticPassed?, produceComplete?, outputPaths?, modelsUsed?, reviewPassed? }`
 
 - **request:** string — deliverable kind from step 0 (stills | video | pipeline | mix) plus any free-form context.
 - **ipClearance:** gate record from `workflow_confirm` (gate_type `discovery`) answering the fixed Licensing-policy question on third-party characters, franchises, trademarks and protected designs. Step 2 refuses `false` and any record whose verdict is not `proceed`, in every mode. Under strict gate records a bare `true` is refused and the gate_id must be in the gate log; in default mode a bare `true` passes (ADR-0031).
@@ -340,7 +340,9 @@ Opt-in deep flow for generative media (campaigns, film, ComfyUI/T2V pipelines). 
 - **requiredTopics:** object — six fields captured at step 1: `purpose`, `audienceGoal`, `visualDirection`, `deliverableContract`, `technicalPipeline`, `licensingPolicy`. Each may be revised by inline grill before step 1 returns.
 - **grillComplete:** `true` — set when all six topics are answered AND any triggered grill branches resolved. Step 2 will not advance without this.
 - **briefPath:** string — `docs/media/<slug>-brief.md`.
-- **shotPlan / pipelineSpec:** strings or structured objects — shot list with prompts + camera/lighting (stills) or segment plan (video); pipeline choice (ComfyUI / closed API / hybrid) with pinned checkpoints/VAEs/seeds/dtype.
+- **shotPlan:** string or object — shot list with prompts + camera/lighting (stills) or segment plan (video).
+- **pipelineSpec:** object — pipeline choice (ComfyUI / closed API / hybrid) with pinned checkpoints, VAEs, seeds and dtype, plus `models: [{ id, kind, source, sha256? }]` naming every generative model the pipeline calls (ADR-0036). `kind` is one of `image`, `video`, `music`, `tts`, `stt`, `llm`. `source: "api"` (the default) needs a model-registry id of that kind that is not retired; the refusal names the registered ids. `source: "local"` (ComfyUI checkpoints, VAEs, LoRAs) needs the 64-character sha256 of the weights file. Steps 4 and 5 refuse a plan without it.
+- **modelsUsed:** string[] — ids of every model produce called. Step 5 refuses an id that `pipelineSpec.models` does not pin, and an api id retired since planning; pass `pipelineSpec` along. The engine does not read local weights or watch the pipeline: `modelsUsed` is reported, and the check makes the report and the plan name the same registered models.
 - **outputPaths:** string[] — generated asset paths under `assets/` (or path from brief).
 
 ### Grill trigger rules (step 1, verbatim)
