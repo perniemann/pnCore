@@ -39,6 +39,11 @@ describe("handleWorkflowVerify", () => {
     expect(body.ok).toBe(true);
     expect(body.exitCode).toBe(0);
     expect(typeof body.attestationId).toBe("string");
+    // ADR-0035: the report names the tree it ran on; npm test leaves that tree unchanged.
+    expect(body.subject).toMatchObject({
+      headSha: expect.stringMatching(/^[0-9a-f]{40,64}$/),
+      treeDigest: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
     const q = await handleWorkflowRunQuery({ run_id: "run-handler" });
     const qbody = parse(q);
     expect((qbody.verify as unknown[]).length).toBeGreaterThan(0);

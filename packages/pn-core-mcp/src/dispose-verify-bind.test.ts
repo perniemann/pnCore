@@ -99,6 +99,23 @@ describe("applyTournamentDisposeVerify", () => {
     }
   });
 
+  it("an unlisted red for a candidate of this run kills it (ADR-0035)", () => {
+    vi.stubEnv("PNCORE_DISPOSE_VERIFY", "1");
+    vi.stubEnv("PNCORE_RUN_EVENTS_PATH", eventsPath);
+    const hidden = report({ candidate_id: "path-a", exitCode: 1 });
+    const green = report({ candidate_id: "path-a", exitCode: 0 });
+    const otherRun = report({ run_id: "run-x", candidate_id: "path-b", exitCode: 1 });
+    const greenB = report({ candidate_id: "path-b", exitCode: 0 });
+    for (const r of [hidden, green, otherRun, greenB]) appendRunEvent(r, eventsPath);
+    const r = applyTournamentDisposeVerify({
+      run_id: "run-t",
+      candidates: [{ id: "path-a" }, { id: "path-b" }],
+      verifyAttestationIds: [green.attestationId, greenB.attestationId],
+    });
+    if ("error" in r || r.skipped) throw new Error("unexpected");
+    expect(r.survivors).toEqual(["path-b"]);
+  });
+
   it("errors on unknown attestation and missing candidate report", () => {
     vi.stubEnv("PNCORE_DISPOSE_VERIFY", "1");
     vi.stubEnv("PNCORE_RUN_EVENTS_PATH", eventsPath);

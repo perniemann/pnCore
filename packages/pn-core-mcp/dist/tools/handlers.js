@@ -18,6 +18,7 @@ import { disposeVerifyAllowArgvEnabled, disposeVerifyEnabled, loadFeatures, stri
 import { resolveCatalogArgv } from "../verify-catalog.js";
 import { VerifyPolicyError, assertSafeArgv, resolveSandboxBackend, sandboxLabel, spawnFailureResult, spawnVerify, } from "../verify-sandbox.js";
 import { appendRunEvent, classifyVerify, newAttestationId, readRunEvents, } from "../verify-attest.js";
+import { sameTree, treeSubjects } from "../tree-subject.js";
 import { buildPreflightEvent } from "../verify-preflight.js";
 import { recordStateSave, resolveStatePath } from "../state-path.js";
 import { appendHandoffLine, commitArgsError, commitCheckpoint, saveStatePlain, splitState, } from "../checkpoint.js";
@@ -862,6 +863,9 @@ export async function handleWorkflowVerify(args) {
     if (backend === "unavailable") {
         return mcpError("DISPOSE_UNAVAILABLE", "Dispose-verify jail is unavailable. Install bwrap, set PNCORE_VERIFY_SANDBOX=restricted, or run under Vitest (test backend).", {});
     }
+    // The tree is read before and after the spawn: a command that changes its own tree proves
+    // nothing about either one (ADR-0035).
+    const subjectBefore = treeSubjects.resolve(cwdSafe.resolved);
     const startedAt = new Date().toISOString();
     let spawned;
     try {
@@ -879,6 +883,7 @@ export async function handleWorkflowVerify(args) {
         spawned = spawnFailureResult(err);
     }
     const finishedAt = new Date().toISOString();
+    const subjectAfter = treeSubjects.resolve(cwdSafe.resolved);
     const report = {
         kind: "verify",
         run_id: args.run_id,
@@ -901,6 +906,8 @@ export async function handleWorkflowVerify(args) {
         ...(spawned.spawnError ? { spawnError: spawned.spawnError } : {}),
         ...(preflightId ? { preflightId } : {}),
         ...(args.owner ? { owner: args.owner } : {}),
+        ...(subjectBefore ? { subject: subjectBefore } : {}),
+        ...(subjectBefore && !sameTree(subjectBefore, subjectAfter) ? { treeChanged: true } : {}),
     };
     const written = appendRunEvent(report);
     if ("error" in written)

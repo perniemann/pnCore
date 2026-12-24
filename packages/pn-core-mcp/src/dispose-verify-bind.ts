@@ -4,7 +4,7 @@
 
 import { computeAcceptance, type Acceptance } from "./acceptance.js";
 import { disposeVerifyEnabled } from "./features.js";
-import { gatePassed, loadGateReport, type GateReport } from "./verify-attest.js";
+import { gatePassed, readAllVerifyReports, type GateReport } from "./verify-attest.js";
 
 export type TournamentGateOutcome =
   | { skipped: true }
@@ -67,9 +67,10 @@ export function applyTournamentDisposeVerify(
   }
 
   const runId = typeof state.run_id === "string" ? state.run_id : undefined;
+  const all = readAllVerifyReports();
   const reports: GateReport[] = [];
   for (const id of ids) {
-    const report = loadGateReport(id);
+    const report = all.find((r) => r.attestationId === id);
     if (!report) {
       return { error: `Unknown or unattested verifyAttestationId: ${id}` };
     }
@@ -90,6 +91,23 @@ export function applyTournamentDisposeVerify(
         return {
           error: `Missing workflow_verify attestation for candidate_id: ${cid}`,
         };
+      }
+    }
+  }
+
+  // The run's own record counts, not only the ids the model listed (ADR-0035): an unlisted red
+  // for a candidate of this run still kills that candidate.
+  if (runId) {
+    const listed = new Set(reports.map((r) => r.attestationId));
+    const candidates = new Set(reports.map((r) => r.candidate_id).filter((c) => c !== undefined));
+    for (const r of all) {
+      if (
+        r.run_id === runId &&
+        !listed.has(r.attestationId) &&
+        r.candidate_id !== undefined &&
+        candidates.has(r.candidate_id)
+      ) {
+        reports.push(r);
       }
     }
   }

@@ -4,6 +4,25 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-24
+
+Verify evidence is the run's whole record on the delivered tree (ADR-0035). War-room item WR-6, first part.
+
+### Added
+
+- **`workflow_verify` reports name their tree.** Each report carries `subject: { headSha, treeDigest }`, read by the server before the spawn, and `treeChanged: true` when the command changed the tree it ran on. Nothing is written to git.
+
+### Changed
+
+- **`full_dev` step 6 scores every verify report of the run.** `verifyAttestationIds` is a must-include list, no longer the whole evidence. Per command and directory, the reports on the delivered tree decide: a red there outranks a green retry, whatever `run_id` it was filed under; a green from an earlier tree is `stale_attestation`.
+- **A detected test command must be green.** Where `npm_test`, `npm_test_full` or `pytest` is detected, a green lint alone no longer earns verify (`required_command_missing`).
+- **Outside a git repository verify is not earned** (`tree_unavailable`).
+
+### Fixed
+
+- **A listed green no longer hides an unlisted red.** Tournament step 2 also kills a candidate on an unlisted red of the same run.
+- **Gate checks read the whole events file.** A tail read could drop an early red.
+
 ## [0.33.0] - 2026-12-21
 
 Acceptance and routing read the gate log (ADR-0034). War-room item WR-45.

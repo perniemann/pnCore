@@ -7,7 +7,7 @@ updated: 2026-08-20
 
 ## Status
 
-Accepted: 2026-08-20. Amended by [ADR-0034](./0034-acceptance-and-routing-read-the-gate-log.md) (2026-12-21): the human half of acceptance needs gates bound to the run in the gate log.
+Accepted: 2026-08-20. Amended by [ADR-0034](./0034-acceptance-and-routing-read-the-gate-log.md) (2026-12-21): the human half of acceptance needs gates bound to the run in the gate log. Amended by [ADR-0035](./0035-verify-evidence-bound-to-the-delivered-tree.md) (2026-12-24): the verify half scores every report of the run on the delivered tree.
 
 ## Context
 

@@ -3,11 +3,12 @@
  */
 
 import { randomUUID } from "crypto";
-import { appendFileSync, existsSync, mkdirSync } from "fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
 import { dirname } from "path";
 import type { AcceptanceScope } from "./acceptance.js";
 import { readFileTail } from "./file-tail.js";
 import { resolveSafePath } from "./safe-path.js";
+import type { TreeSubject } from "./tree-subject.js";
 
 /**
  * Why a verify did not pass. Diagnostic only: gates still pass on exit 0 alone, and no class
@@ -85,6 +86,10 @@ export type GateReport = {
   spawnError?: string;
   preflightId?: string;
   owner?: string;
+  /** Tree the command ran on, taken before the spawn (ADR-0035). Absent outside a git repo. */
+  subject?: TreeSubject;
+  /** The command changed the tree it ran on: a pass then proves nothing about any tree. */
+  treeChanged?: boolean;
 };
 
 export type RunEvent =
@@ -176,19 +181,38 @@ export function readRunEvents(
   return { events: matched.slice(-cap), path: safe.resolved };
 }
 
-export function loadGateReport(attestationId: string, filePath?: string): GateReport | undefined {
+/**
+ * Every verify report in the events file, oldest first. Gates read the whole file: a tail read
+ * would let an early red fall out of view (ADR-0035).
+ */
+export function readAllVerifyReports(filePath?: string): GateReport[] {
   const rel = filePath ?? defaultRunEventsPath();
   const safe = resolveSafePath(rel);
-  if ("error" in safe || !existsSync(safe.resolved)) return undefined;
-  const raw = readFileTail(safe.resolved, SCAN_MAX);
+  if ("error" in safe || !existsSync(safe.resolved)) return [];
+  const out: GateReport[] = [];
+  for (const line of readFileSync(safe.resolved, "utf-8").split("\n")) {
+    const t = line.trim();
+    if (!t) continue;
+    const ev = parseEvent(t);
+    if (ev && ev.kind === "verify") out.push(ev);
+  }
+  return out;
+}
+
+export function loadGateReport(attestationId: string, filePath?: string): GateReport | undefined {
   let found: GateReport | undefined;
-  for (const line of raw.split("\n")) {
-    const ev = parseEvent(line.trim());
-    if (ev && ev.kind === "verify" && ev.attestationId === attestationId) {
-      found = ev;
-    }
+  for (const ev of readAllVerifyReports(filePath)) {
+    if (ev.attestationId === attestationId) found = ev;
   }
   return found;
+}
+
+/** Commands that run a test suite. When one is detected for a cwd, acceptance requires it. */
+export const TEST_COMMAND_IDS: readonly string[] = ["npm_test", "npm_test_full", "pytest"];
+
+/** One verify command in one directory: the unit reports are grouped by for scoring. */
+export function verifyCommandKey(r: Pick<GateReport, "cwd" | "commandId" | "argv">): string {
+  return `${r.cwd}\0${r.commandId ?? r.argv.join(" ")}`;
 }
 
 export function gatePassed(report: GateReport): boolean {
