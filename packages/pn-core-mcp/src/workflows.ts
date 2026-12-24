@@ -15,6 +15,7 @@ import { applyTournamentDisposeVerify } from "./dispose-verify-bind.js";
 import { validateTaskResults } from "./specialist-envelopes.js";
 import type { Acceptance } from "./acceptance.js";
 import { fullDevAcceptance } from "./delivery-acceptance.js";
+import { mediaModelError } from "./media-models.js";
 import {
   applySkepticGateStateChecks,
   ipClearanceError,
@@ -492,7 +493,7 @@ const mediaDirectorSteps: StepDef[] = [
   },
   {
     instruction:
-      "Produce the plan + pipeline spec, then run skeptic. For stills: shot list with prompts, camera (mm lens, f-stop when relevant) and lighting specs (key-to-fill ratio, color temperature in K) per shot. For video: segment plan (fps, resolution, aspect, duration, consistency strategy — single-pass vs chunked). Pick pipeline: ComfyUI graph (load get_skill('pn-comfyui-workflows') for graph patterns) / closed API / hybrid. Pin checkpoints, VAEs, samplers, seeds, dtype (fp16/bf16), VRAM assumptions. REQUIRED: run get_skill('pn-skeptic-challenge') on the plan — output verdict. After user confirms, call workflow_step(step=4) with state: { shotPlan, pipelineSpec, skepticPassed: <gate record from workflow_confirm> }." +
+      "Produce the plan + pipeline spec, then run skeptic. For stills: shot list with prompts, camera (mm lens, f-stop when relevant) and lighting specs (key-to-fill ratio, color temperature in K) per shot. For video: segment plan (fps, resolution, aspect, duration, consistency strategy — single-pass vs chunked). Pick pipeline: ComfyUI graph (load get_skill('pn-comfyui-workflows') for graph patterns) / closed API / hybrid. Pin checkpoints, VAEs, samplers, seeds, dtype (fp16/bf16), VRAM assumptions. pipelineSpec is an object whose models array lists every generative model the pipeline calls as { id, kind, source }: kind is image | video | music | tts | stt | llm; source 'api' takes the exact model-registry id (the engine refuses unknown, retired or wrong-kind ids and names the registered ones); source 'local' (ComfyUI checkpoints, VAEs, LoRAs) takes the sha256 of the weights file. REQUIRED: run get_skill('pn-skeptic-challenge') on the plan — output verdict. After user confirms, call workflow_step(step=4) with state: { shotPlan, pipelineSpec, skepticPassed: <gate record from workflow_confirm> }." +
       GATE_STATE_FROM_CONFIRM,
     gate: "human",
     nextStep: 4,
@@ -503,7 +504,7 @@ const mediaDirectorSteps: StepDef[] = [
   },
   {
     instruction:
-      "Generate per shotPlan and pipelineSpec. ComfyUI: save workflow JSON + record seeds; document custom node pack versions and ComfyUI version. Closed API: record endpoint, model name, parameters. Save outputs to assets/ (or path from brief). For video: emit segment files and document container/codec/fps/duration. When done, call workflow_step(step=5) with state: { produceComplete: true, outputPaths }.",
+      "Generate per shotPlan and pipelineSpec. ComfyUI: save workflow JSON + record seeds; document custom node pack versions and ComfyUI version. Closed API: record endpoint, model name, parameters. Save outputs to assets/ (or path from brief). For video: emit segment files and document container/codec/fps/duration. Use only the models pipelineSpec.models pins; changing a model means re-planning at step 3. When done, call workflow_step(step=5) with state: { produceComplete: true, outputPaths, modelsUsed: [ids of every model called], pipelineSpec }.",
     gate: "model",
     nextStep: 5,
     requiredFromState: ["shotPlan", "pipelineSpec", "skepticPassed"],
@@ -514,7 +515,7 @@ const mediaDirectorSteps: StepDef[] = [
       GATE_STATE_FROM_CONFIRM,
     gate: "human",
     nextStep: 6,
-    requiredFromState: ["produceComplete", "outputPaths"],
+    requiredFromState: ["produceComplete", "outputPaths", "modelsUsed"],
     modelTier: "premium",
     tierRationale: "Read outputs against brief; assert physical consistency.",
   },
@@ -1646,6 +1647,11 @@ export function getWorkflowStep(
   if (workflowType === "business_strategy") {
     const routeError = strategyRouteError(step, state);
     if (routeError) return { error: routeError };
+  }
+
+  if (workflowType === "media_director") {
+    const modelError = mediaModelError(step, state);
+    if (modelError) return { error: modelError };
   }
 
   const probe = probePhase(workflowType, step, state);
