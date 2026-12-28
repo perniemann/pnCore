@@ -5,9 +5,10 @@ import {
   appendRunEvent,
   defaultRunEventsPath,
   gatePassed,
-  loadGateReport,
   newAttestationId,
+  readAllVerifyReports,
   readRunEvents,
+  verifyCommandKey,
   type GateReport,
 } from "./verify-attest.js";
 
@@ -68,8 +69,9 @@ describe("verify-attest", () => {
     expect("events" in all && all.events).toHaveLength(2);
     const onlyVerify = readRunEvents("r1", { path, kinds: ["verify"], limit: 1 });
     expect("events" in onlyVerify && onlyVerify.events).toHaveLength(1);
-    expect(loadGateReport(g.attestationId, path)?.run_id).toBe("r1");
-    expect(loadGateReport("missing", path)).toBeUndefined();
+    const reports = readAllVerifyReports(path);
+    expect(reports.find((r) => r.attestationId === g.attestationId)?.run_id).toBe("r1");
+    expect(reports.find((r) => r.attestationId === "missing")).toBeUndefined();
     expect(gatePassed(g)).toBe(true);
     expect(gatePassed({ ...g, exitCode: 1 })).toBe(false);
     expect(gatePassed({ ...g, timedOut: true })).toBe(false);
@@ -78,7 +80,7 @@ describe("verify-attest", () => {
   it("rejects path traversal and skips junk lines", () => {
     expect(appendRunEvent(report(), "../outside.jsonl")).toHaveProperty("error");
     expect(readRunEvents("x", { path: "../outside.jsonl" })).toHaveProperty("error");
-    expect(loadGateReport("x", "../outside.jsonl")).toBeUndefined();
+    expect(readAllVerifyReports("../outside.jsonl")).toEqual([]);
     mkdirSync(dirname(path), { recursive: true });
     writeFileSync(path, 'not-json\n{"kind":"nope"}\n', "utf-8");
     const r = readRunEvents("r1", { path });
@@ -88,5 +90,18 @@ describe("verify-attest", () => {
   it("returns empty events when the file is missing", () => {
     const r = readRunEvents("r1", { path: ".pncore/does-not-exist-attest.jsonl" });
     expect("events" in r && r.events).toEqual([]);
+  });
+});
+
+describe("verifyCommandKey (WR-6 part 1b)", () => {
+  const real = (p: string) => (p === "link" ? "/ws" : p === "." ? "/ws" : p);
+
+  it("groups by real directory and the argv that ran, whatever the command was called", () => {
+    const catalog = verifyCommandKey({ cwd: ".", argv: ["npm", "test"] }, real);
+    expect(verifyCommandKey({ cwd: "link", argv: ["npm", "test"] }, real)).toBe(catalog);
+    expect(verifyCommandKey({ cwd: ".", argv: ["/usr/bin/npm", "test"] }, real)).toBe(catalog);
+    expect(verifyCommandKey({ cwd: ".", argv: ["npm", "run", "test"] }, real)).not.toBe(catalog);
+    expect(verifyCommandKey({ cwd: "/other", argv: ["npm", "test"] }, real)).not.toBe(catalog);
+    expect(verifyCommandKey({ cwd: ".", argv: [] })).toContain("\0");
   });
 });

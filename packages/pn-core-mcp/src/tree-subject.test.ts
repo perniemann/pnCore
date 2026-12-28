@@ -3,7 +3,13 @@ import { execFileSync } from "child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
-import { computeTreeSubject, sameTree } from "./tree-subject.js";
+import {
+  changedPaths,
+  computeTreeSubject,
+  gitTopLevel,
+  sameTree,
+  treeSubjects,
+} from "./tree-subject.js";
 
 const dirs: string[] = [];
 
@@ -54,18 +60,64 @@ describe("computeTreeSubject (ADR-0035)", () => {
     expect(sameTree(untracked, computeTreeSubject(dir))).toBe(false);
   });
 
-  it("ignores gitignored files and the .pncore trails, from any subdirectory", () => {
+  it("ignores gitignored files and the workspace trail directory, from any subdirectory", () => {
     const dir = repo();
+    const trail = join(dir, ".pncore");
     mkdirSync(join(dir, "sub"));
     writeFileSync(join(dir, "sub", "k.txt"), "k");
-    const before = computeTreeSubject(join(dir, "sub"));
+    const before = computeTreeSubject(join(dir, "sub"), trail);
     mkdirSync(join(dir, "ignored"));
     writeFileSync(join(dir, "ignored", "x"), "x");
+    mkdirSync(trail);
+    writeFileSync(join(trail, "workflow-runs.jsonl"), "{}\n");
+    expect(sameTree(before, computeTreeSubject(dir, trail))).toBe(true);
+  });
+
+  it("a nested .pncore directory is ordinary content (WR-6 part 1b)", () => {
+    const dir = repo();
+    const trail = join(dir, ".pncore");
+    const before = computeTreeSubject(dir, trail);
     mkdirSync(join(dir, "sub", ".pncore"), { recursive: true });
     writeFileSync(join(dir, "sub", ".pncore", "run-events.jsonl"), "{}\n");
-    mkdirSync(join(dir, ".pncore"));
-    writeFileSync(join(dir, ".pncore", "workflow-runs.jsonl"), "{}\n");
-    expect(sameTree(before, computeTreeSubject(dir))).toBe(true);
+    expect(sameTree(before, computeTreeSubject(dir, trail))).toBe(false);
+  });
+
+  it("gitTopLevel names the repository; a nested repository has its own", () => {
+    const dir = repo();
+    mkdirSync(join(dir, "sub"));
+    expect(gitTopLevel(join(dir, "sub"))).toBe(gitTopLevel(dir));
+    const nested = join(dir, "nested");
+    mkdirSync(nested);
+    execFileSync("git", ["init", "-q"], { cwd: nested, stdio: "ignore" });
+    expect(gitTopLevel(nested)).not.toBe(gitTopLevel(dir));
+    const plain = mkdtempSync(join(tmpdir(), "pncore-nogit-"));
+    dirs.push(plain);
+    expect(gitTopLevel(plain)).toBeNull();
+  });
+
+  it("changedPaths lists edits since a base commit plus untracked files, not the trail", () => {
+    const dir = repo();
+    const trail = join(dir, ".pncore");
+    const git = (...args: string[]) =>
+      execFileSync("git", args, { cwd: dir, env: { ...process.env, HOME: dir } });
+    const base = git("rev-parse", "HEAD").toString().trim();
+    expect(changedPaths(dir, base, trail)).toEqual([]);
+    mkdirSync(join(dir, "pkg"));
+    writeFileSync(join(dir, "pkg", "c.txt"), "c");
+    git("add", ".");
+    git("commit", "-q", "-m", "c");
+    writeFileSync(join(dir, "a.txt"), "edited\n");
+    writeFileSync(join(dir, "u.txt"), "u");
+    mkdirSync(trail);
+    writeFileSync(join(trail, "run-events.jsonl"), "{}\n");
+    expect(changedPaths(dir, base, trail)).toEqual(["a.txt", "pkg/c.txt", "u.txt"]);
+    expect(changedPaths(dir, null, trail)).toEqual(["a.txt", "u.txt"]);
+    expect(changedPaths(dir, "f".repeat(40), trail)).toEqual(["a.txt", "u.txt"]);
+    expect(treeSubjects.changed(dir, base)).toContain("pkg/c.txt");
+    expect(treeSubjects.resolve(dir)).not.toBeNull();
+    const plain = mkdtempSync(join(tmpdir(), "pncore-nogit-"));
+    dirs.push(plain);
+    expect(changedPaths(plain)).toBeNull();
   });
 
   it("sameTree needs both subjects", () => {

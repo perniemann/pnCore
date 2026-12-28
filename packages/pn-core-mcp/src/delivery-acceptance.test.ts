@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdirSync, rmSync, writeFileSync } from "fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "fs";
+import { join, resolve } from "path";
 import { getWorkflowStep } from "./workflows.js";
 import { fullDevAcceptance } from "./delivery-acceptance.js";
 import {
@@ -10,11 +11,15 @@ import {
 } from "./verify-attest.js";
 import { handleWorkflowStep } from "./tools/handlers.js";
 import { treeSubjects, type TreeSubject } from "./tree-subject.js";
+import { realpathDeepest } from "./safe-path.js";
 
 const TREE: TreeSubject = { headSha: "a".repeat(40), treeDigest: "1".repeat(64) };
 const OLD_TREE: TreeSubject = { headSha: "a".repeat(40), treeDigest: "0".repeat(64) };
 
 const events = ".pncore/test-delivery-events.jsonl";
+/** The workspace stands in for the git top level: git is pinned, like the tree. */
+const WS = realpathDeepest(resolve("."));
+const FIX = ".pncore/test-wr6";
 const runLog = ".pncore/test-delivery-runs.jsonl";
 
 /** ADR-0025: step 6 is reachable only after the engine pointed to it for this run. */
@@ -64,6 +69,8 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
     vi.stubEnv("PNCORE_STRICT_SKEPTIC_GATES", "0");
     // The delivered tree is pinned: parallel test files write into the repository.
     vi.spyOn(treeSubjects, "resolve").mockReturnValue(TREE);
+    vi.spyOn(treeSubjects, "top").mockReturnValue(WS);
+    vi.spyOn(treeSubjects, "changed").mockReturnValue([]);
   });
 
   afterEach(() => {
@@ -286,6 +293,111 @@ describe("full_dev step 6 delivery ledger and acceptance", () => {
       attest();
       vi.mocked(treeSubjects.resolve).mockReturnValue(null);
       expect(verify({}).reasons).toContain("tree_unavailable:npm_test");
+    });
+  });
+
+  describe("WR-6 part 1b: the server decides which directories must be green", () => {
+    const base = { run_id: "run-ledger", reviewComplete: gate(), skepticOutputPassed: gate() };
+    const verify = (state: Record<string, unknown> = {}) => {
+      vi.stubEnv("PNCORE_DISPOSE_VERIFY", "1");
+      const a = fullDevAcceptance({ ...base, ...state }, {});
+      if (a === "unearned") throw new Error("unexpected unearned");
+      return a;
+    };
+    const project = (dir: string, files: Record<string, string>) => {
+      mkdirSync(join(FIX, dir), { recursive: true });
+      for (const [name, body] of Object.entries(files)) writeFileSync(join(FIX, dir, name), body);
+      return join(FIX, dir);
+    };
+    const npmProject = (dir: string, scripts: Record<string, string>) =>
+      project(dir, { "package.json": JSON.stringify({ scripts }) });
+
+    beforeEach(() => rmSync(FIX, { recursive: true, force: true }));
+    afterEach(() => rmSync(FIX, { recursive: true, force: true }));
+
+    it("a green lint in a scratch manifest does not stand in for the workspace test suite", () => {
+      const scratch = npmProject("scratch", { validate: "true" });
+      attest({ commandId: "npm_validate", argv: ["npm", "run", "validate"], cwd: scratch });
+      const a = verify();
+      expect(a.verifyEarned).toBe(false);
+      expect(a.reasons).toContain("required_command_missing:.:npm_test");
+      attest();
+      expect(verify().verifyEarned).toBe(true);
+    });
+
+    it("a green test in the smallest package does not stand in for the workspace root", () => {
+      const sub = npmProject("small", { test: "true" });
+      attest({ cwd: sub });
+      expect(verify().reasons).toContain("required_command_missing:.:npm_test");
+      attest();
+      expect(verify().verifyEarned).toBe(true);
+    });
+
+    it("every changed path needs a green test command in its nearest manifest directory", () => {
+      const pkg = npmProject("pkg", { test: "true" });
+      const py = project("py", { "pyproject.toml": "[project]\nname='x'\n" });
+      mkdirSync(join(pkg, "src", "deep"), { recursive: true });
+      vi.mocked(treeSubjects.changed).mockReturnValue([
+        `${FIX}/pkg/src/deep/x.ts`,
+        `${FIX}/py/mod.py`,
+        `${FIX}/loose.txt`,
+      ]);
+      attest();
+      const a = verify();
+      expect(a.reasons).toContain(`required_command_missing:${FIX}/pkg:npm_test`);
+      expect(a.reasons).toContain(`required_command_missing:${FIX}/py:pytest`);
+      attest({ cwd: pkg });
+      attest({ commandId: "pytest", argv: ["pytest", "-q"], cwd: py });
+      expect(verify().verifyEarned).toBe(true);
+    });
+
+    it("free argv never satisfies a required directory", () => {
+      attest({ commandId: undefined, argv: ["npm", "test"] });
+      expect(verify().reasons).toContain("required_command_missing:.:npm_test");
+    });
+
+    it("a red filed as argv under another run_id counts against the catalog green", () => {
+      const hidden = attest({
+        run_id: "throwaway",
+        commandId: undefined,
+        argv: ["npm", "test"],
+        exitCode: 1,
+      });
+      const green = attest();
+      const a = verify({ verifyAttestationIds: [green] });
+      expect(a.verifyEarned).toBe(false);
+      expect(a.reasons).toContain(`verify_failed:${hidden}:behavioral`);
+    });
+
+    it("a red filed through a symlinked cwd under another run_id still counts", () => {
+      mkdirSync(FIX, { recursive: true });
+      symlinkSync(WS, join(FIX, "link"), "dir");
+      const hidden = attest({ run_id: "throwaway", cwd: join(FIX, "link"), exitCode: 1 });
+      attest();
+      expect(verify().reasons).toContain(`verify_failed:${hidden}:behavioral`);
+    });
+
+    it("a report from a nested repository proves nothing about the delivered tree", () => {
+      const nested = npmProject("nested", { test: "true" });
+      const nestedReal = realpathDeepest(resolve(nested));
+      vi.mocked(treeSubjects.top).mockImplementation((d) => (d === nestedReal ? nestedReal : WS));
+      attest({ cwd: nested });
+      const a = verify();
+      expect(a.verifyEarned).toBe(false);
+      expect(a.reasons).toContain(`foreign_tree:npm_test:${nestedReal}`);
+    });
+
+    it("changed paths are read from the run's first verified HEAD", () => {
+      attest({ subject: { ...TREE, headSha: "b".repeat(40) } });
+      attest();
+      verify();
+      expect(treeSubjects.changed).toHaveBeenCalledWith(WS, "b".repeat(40));
+    });
+
+    it("git failing to list changed paths earns nothing", () => {
+      vi.mocked(treeSubjects.changed).mockReturnValue(null);
+      attest();
+      expect(verify().reasons).toContain("changed_paths_unavailable");
     });
   });
 

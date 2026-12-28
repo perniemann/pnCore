@@ -5,18 +5,33 @@
  * in for the tree that is delivered.
  *
  * Nothing is written: tracked changes are read with `git diff HEAD`, untracked files are hashed
- * in-process. The `.pncore/` trails are excluded, because the server appends to them between
- * the verify and the acceptance check.
+ * in-process. The workspace's own `.pncore/` trail directory is excluded, because the server
+ * appends to it between the verify and the acceptance check. Any other `.pncore/` directory is
+ * part of the tree (WR-6 part 1b): a nested one is ordinary content.
  */
 
 import { createHash } from "crypto";
 import { execFileSync } from "child_process";
 import { readFileSync, statSync } from "fs";
-import { join } from "path";
+import { isAbsolute, join, relative, sep } from "path";
+import { realpathDeepest, safeBase } from "./safe-path.js";
 
 export type TreeSubject = { headSha: string; treeDigest: string };
 
-const TRAIL_EXCLUDE = ":(exclude,glob)**/.pncore/**";
+/** The workspace's trail directory: the only `.pncore/` left out of the digest. */
+export function defaultTrailDir(): string {
+  return join(safeBase, ".pncore");
+}
+
+/**
+ * Pathspec that leaves the trail directory out of git output for the repository at `top`.
+ * Empty when the trail directory lies outside that repository.
+ */
+function trailExclude(top: string, trailDir: string): string[] {
+  const rel = relative(realpathDeepest(top), realpathDeepest(trailDir));
+  if (rel === "" || rel.startsWith("..") || isAbsolute(rel)) return [];
+  return [`:(exclude,literal)${rel.split(sep).join("/")}`];
+}
 const GIT_TIMEOUT_MS = 30_000;
 const GIT_MAX_BUFFER = 256 * 1024 * 1024;
 
@@ -30,25 +45,68 @@ function git(cwd: string, args: string[]): Buffer {
   });
 }
 
-/** HEAD and a digest of the working tree for the git repository that contains `cwd`, or null. */
-export function computeTreeSubject(cwd: string): TreeSubject | null {
+/** Top level of the git repository that contains `cwd`, or null. */
+export function gitTopLevel(cwd: string): string | null {
   try {
     const top = git(cwd, ["rev-parse", "--show-toplevel"]).toString("utf-8").trim();
+    return top === "" ? null : top;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Repository-relative paths that differ between `base` and the working tree, plus untracked,
+ * non-ignored files. `base` falls back to HEAD when it is absent or not a commit. Null when git
+ * fails. The trail directory is left out, as in the digest.
+ */
+export function changedPaths(
+  top: string,
+  base?: string | null,
+  trailDir: string = defaultTrailDir()
+): string[] | null {
+  try {
+    const exclude = trailExclude(top, trailDir);
+    let from = "HEAD";
+    if (base && /^[0-9a-f]{40,64}$/.test(base)) {
+      try {
+        git(top, ["cat-file", "-e", `${base}^{commit}`]);
+        from = base;
+      } catch {
+        // An unknown base (rewritten history, shallow clone) falls back to HEAD.
+      }
+    }
+    const split = (b: Buffer) =>
+      b
+        .toString("utf-8")
+        .split("\0")
+        .filter((p) => p !== "");
+    const tracked = split(
+      git(top, ["diff", "--name-only", "-z", "--no-ext-diff", from, "--", ".", ...exclude])
+    );
+    const untracked = split(
+      git(top, ["ls-files", "--others", "--exclude-standard", "-z", "--", ".", ...exclude])
+    );
+    return [...new Set([...tracked, ...untracked])].sort();
+  } catch {
+    return null;
+  }
+}
+
+/** HEAD and a digest of the working tree for the git repository that contains `cwd`, or null. */
+export function computeTreeSubject(
+  cwd: string,
+  trailDir: string = defaultTrailDir()
+): TreeSubject | null {
+  try {
+    const top = git(cwd, ["rev-parse", "--show-toplevel"]).toString("utf-8").trim();
+    const exclude = trailExclude(top, trailDir);
     const headSha = git(top, ["rev-parse", "--verify", "HEAD"]).toString("utf-8").trim();
     if (!top || !/^[0-9a-f]{40,64}$/.test(headSha)) return null;
     const hash = createHash("sha256");
     hash.update(`head\0${headSha}\0diff\0`);
     hash.update(
-      git(top, [
-        "diff",
-        "HEAD",
-        "--binary",
-        "--no-ext-diff",
-        "--no-color",
-        "--",
-        ".",
-        TRAIL_EXCLUDE,
-      ])
+      git(top, ["diff", "HEAD", "--binary", "--no-ext-diff", "--no-color", "--", ".", ...exclude])
     );
     hash.update("\0untracked\0");
     const untracked = git(top, [
@@ -58,7 +116,7 @@ export function computeTreeSubject(cwd: string): TreeSubject | null {
       "-z",
       "--",
       ".",
-      TRAIL_EXCLUDE,
+      ...exclude,
     ])
       .toString("utf-8")
       .split("\0")
@@ -84,10 +142,12 @@ export function computeTreeSubject(cwd: string): TreeSubject | null {
 
 /**
  * Indirection so tests can pin the subject: parallel test files write into the repository, so a
- * real digest would move under them. Production code always calls `treeSubjects.resolve`.
+ * real digest would move under them. Production code always goes through `treeSubjects`.
  */
 export const treeSubjects = {
-  resolve: computeTreeSubject,
+  resolve: (cwd: string): TreeSubject | null => computeTreeSubject(cwd),
+  top: gitTopLevel,
+  changed: (top: string, base?: string | null): string[] | null => changedPaths(top, base),
 };
 
 export function sameTree(a: TreeSubject | undefined | null, b: TreeSubject | undefined | null) {

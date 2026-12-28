@@ -3,9 +3,9 @@
  */
 import { randomUUID } from "crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
-import { dirname } from "path";
+import { basename, dirname, resolve } from "path";
 import { readFileTail } from "./file-tail.js";
-import { resolveSafePath } from "./safe-path.js";
+import { realpathDeepest, resolveSafePath } from "./safe-path.js";
 export function classifyVerify(r) {
     if (r.spawnErrorCode) {
         return r.spawnErrorCode === "ENOENT" || r.spawnErrorCode === "EACCES"
@@ -104,19 +104,16 @@ export function readAllVerifyReports(filePath) {
     }
     return out;
 }
-export function loadGateReport(attestationId, filePath) {
-    let found;
-    for (const ev of readAllVerifyReports(filePath)) {
-        if (ev.attestationId === attestationId)
-            found = ev;
-    }
-    return found;
-}
 /** Commands that run a test suite. When one is detected for a cwd, acceptance requires it. */
 export const TEST_COMMAND_IDS = ["npm_test", "npm_test_full", "pytest"];
-/** One verify command in one directory: the unit reports are grouped by for scoring. */
-export function verifyCommandKey(r) {
-    return `${r.cwd}\0${r.commandId ?? r.argv.join(" ")}`;
+/**
+ * One verify command in one directory: the unit reports are grouped by for scoring. The directory
+ * is its real path and the command is the argv that ran, with the program reduced to its name, so
+ * a symlinked cwd, a catalog id and the same command passed as argv share one group (WR-6 part 1b).
+ */
+export function verifyCommandKey(r, realpath = (p) => realpathDeepest(resolve(p))) {
+    const [program = "", ...rest] = r.argv;
+    return [realpath(r.cwd), basename(program), ...rest].join("\0");
 }
 export function gatePassed(report) {
     return report.exitCode === 0 && report.timedOut === false;

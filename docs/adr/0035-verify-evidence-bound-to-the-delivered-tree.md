@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted, 2026-12-24. War-room item WR-6 (first part), built under full auto. Scoring rule b, chosen by Per on 2026-12-17. Amends [ADR-0012](./0012-mcp-dispose-verify.md) (earned acceptance).
+Accepted, 2026-12-24. War-room item WR-6 (first part), built under full auto. Scoring rule b, chosen by Per on 2026-12-17. Amends [ADR-0012](./0012-mcp-dispose-verify.md) (earned acceptance). Decisions 1, 3 and 4 amended by [ADR-0037](./0037-the-server-decides-which-directories-must-be-green.md).
 
 ## Context
 
