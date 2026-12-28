@@ -215,6 +215,8 @@ Also on the engine: `prompt_optimize`, `visual_tweak`, `game_feature`, `engine_f
 | 5 | MCP | Specialists build; UI assets when in scope. |
 | 6 | MCP | Review + optimize against the plan. |
 
+Involved runs serve the same step text as default runs, plus one rule: wait for explicit confirmation before each gated step.
+
 A skeptic gate that says `revise` does not advance the run. `design` and `engine_feature` go back to build, and the engine counts the loop; every other step waits for a new gate or an `approval_checkpoint` ticket.
 
 With `disposeVerify` on, step 6 scores every `workflow_verify` report of the run, not the ids the model lists. The reports on the delivered tree decide: a red there outranks a green retry, a green from an earlier tree is stale. The server names the directories that need a green test command: the workspace root and the nearest project of every changed file. A report from a nested repository counts for nothing.
