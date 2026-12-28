@@ -111,6 +111,41 @@ describe("workflows contract", () => {
       expect(w.instruction).toContain("REQUIRED");
     });
 
+    it("involved full_dev steps serve the base instruction plus one suffix (WR-55)", () => {
+      const g = { verdict: "proceed", gate_id: "g", confirmed_at: "2026-12-28T00:00:00Z" };
+      const states: Record<number, Record<string, unknown>> = {
+        1: { discoverySpec: "spec" },
+        2: { priorArt: "p" },
+        3: { plan: "p", skepticPassed: g },
+        4: { specialistList: ["a"], routeConfirmed: g },
+        5: { specialistsComplete: true },
+      };
+      for (const [step, st] of Object.entries(states)) {
+        const base = getWorkflowStep("full_dev", Number(step), st) as WorkflowStepResult;
+        const inv = getWorkflowStep("full_dev", Number(step), {
+          ...st,
+          intent: "involved",
+        }) as WorkflowStepResult;
+        assertWorkflowStepResultShape(base);
+        assertWorkflowStepResultShape(inv);
+        expect(inv.instruction).toContain(base.instruction);
+        expect(inv.gate).toBe(base.gate);
+        if (base.gate === "human") expect(inv.instruction).toContain("intent: 'involved'");
+        else expect(inv.instruction).toBe(base.instruction);
+      }
+      const step5 = getWorkflowStep("full_dev", 5, {
+        specialistsComplete: true,
+        intent: "involved",
+      }) as WorkflowStepResult;
+      expect(step5.instruction).toContain("run verify again after the last change");
+      const step3 = getWorkflowStep("full_dev", 3, {
+        ...states[3],
+        intent: "involved",
+      }) as WorkflowStepResult;
+      expect(step3.instruction).toContain("do NOT infer from prompt content");
+      expect(step3.instruction).toContain("workflow_step('media_director', 0, {})");
+    });
+
     it("returns step result for all workflow types at step 0", () => {
       for (const wt of workflowTypesWithStep0) {
         const result = getWorkflowStep(wt, 0, {});

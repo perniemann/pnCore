@@ -4,6 +4,14 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.36.1] - 2026-12-28
+
+Involved `full_dev` runs get the full instructions. War-room item WR-55.
+
+### Fixed
+
+- **Involved runs no longer get weaker text than default runs.** Under `intent: "involved"`, `full_dev` steps 1, 2, 3 and 5 served hand-written copies that had drifted: step 5 lacked "run verify again after the last change", step 3 lost the `includeGenerativeMedia` opt-in rule, `optInOnly`, the parallel-group routing and the `media_director` handoff, steps 1 and 2 lost the project-context updates. They now serve the base instruction plus one suffix that asks for explicit confirmation and keeps `intent: "involved"`. Step 0 keeps its section-by-section discovery text.
+
 ## [0.36.0] - 2026-12-28
 
 The server decides which directories must be green (ADR-0037). War-room item WR-6, part 1b.

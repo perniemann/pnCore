@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.36.0
+# pnCore v0.36.1
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -214,6 +214,8 @@ Also on the engine: `prompt_optimize`, `visual_tweak`, `game_feature`, `engine_f
 | 4 | You | **Involved:** skeptic latches plan to build (`workflow_confirm`); not a peer step. |
 | 5 | MCP | Specialists build; UI assets when in scope. |
 | 6 | MCP | Review + optimize against the plan. |
+
+Involved runs serve the same step text as default runs, plus one rule: wait for explicit confirmation before each gated step.
 
 A skeptic gate that says `revise` does not advance the run. `design` and `engine_feature` go back to build, and the engine counts the loop; every other step waits for a new gate or an `approval_checkpoint` ticket.
 
