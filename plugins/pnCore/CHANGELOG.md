@@ -4,6 +4,24 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-28
+
+The server decides which directories must be green (ADR-0037). War-room item WR-6, part 1b.
+
+### Changed
+
+- **Step 6 names the directories that need a green test command.** The workspace root, the nearest manifest directory of every path the run changed, and every directory with reports. A green lint in a scratch manifest or a test in the smallest package no longer stands in for the suite (`required_command_missing:<dir>:<ids>`). Free argv never satisfies a requirement.
+- **The workspace repository is the delivered tree.** A report from a nested repository or another git tree is `foreign_tree` and earns nothing.
+- **Only the workspace `.pncore/` leaves the tree digest.** A nested `.pncore/` directory is ordinary content.
+
+### Fixed
+
+- **A red can no longer hide behind another spelling.** Reports group by the real cwd and the argv that ran, so a red filed under another run_id through a symlinked cwd or as free argv counts against the catalog green.
+
+### Removed
+
+- **`loadGateReport`.** It had no production caller left.
+
 ## [0.35.0] - 2026-12-24
 
 Media pipeline models bound to the registry (ADR-0036). War-room item WR-42, first part.

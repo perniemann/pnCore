@@ -105,9 +105,12 @@ export declare function readRunEvents(run_id: string, opts?: {
  * would let an early red fall out of view (ADR-0035).
  */
 export declare function readAllVerifyReports(filePath?: string): GateReport[];
-export declare function loadGateReport(attestationId: string, filePath?: string): GateReport | undefined;
 /** Commands that run a test suite. When one is detected for a cwd, acceptance requires it. */
 export declare const TEST_COMMAND_IDS: readonly string[];
-/** One verify command in one directory: the unit reports are grouped by for scoring. */
-export declare function verifyCommandKey(r: Pick<GateReport, "cwd" | "commandId" | "argv">): string;
+/**
+ * One verify command in one directory: the unit reports are grouped by for scoring. The directory
+ * is its real path and the command is the argv that ran, with the program reduced to its name, so
+ * a symlinked cwd, a catalog id and the same command passed as argv share one group (WR-6 part 1b).
+ */
+export declare function verifyCommandKey(r: Pick<GateReport, "cwd" | "argv">, realpath?: (p: string) => string): string;
 export declare function gatePassed(report: GateReport): boolean;

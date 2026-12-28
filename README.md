@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.35.0
+# pnCore v0.36.0
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -178,7 +178,7 @@ More prompts: [docs/how-to-use-guide.md](docs/how-to-use-guide.md).
 
 ## Workflows
 
-<!-- pn:reviewed 2026-12-24 -->
+<!-- pn:reviewed 2026-12-28 -->
 
 <p align="center">
   <img src="docs/readme/04_full_dev_lanes.svg" width="850" alt="You start /pn-build. The MCP runs discovery and plan. On involved intent you pass the skeptic gate. Specialists build. The MCP reviews. A step only counts once its gate passes; /pn-deliver waits as the next named step.">
@@ -217,7 +217,7 @@ Also on the engine: `prompt_optimize`, `visual_tweak`, `game_feature`, `engine_f
 
 A skeptic gate that says `revise` does not advance the run. `design` and `engine_feature` go back to build, and the engine counts the loop; every other step waits for a new gate or an `approval_checkpoint` ticket.
 
-With `disposeVerify` on, step 6 scores every `workflow_verify` report of the run, not the ids the model lists. The reports on the delivered tree decide: a red there outranks a green retry, a green from an earlier tree is stale, and a detected test command must be green.
+With `disposeVerify` on, step 6 scores every `workflow_verify` report of the run, not the ids the model lists. The reports on the delivered tree decide: a red there outranks a green retry, a green from an earlier tree is stale. The server names the directories that need a green test command: the workspace root and the nearest project of every changed file. A report from a nested repository counts for nothing.
 
 `media_director` pins every generative model in the plan: an API model by its registry id, local weights by their sha256. Produce may use only the pinned models.
 

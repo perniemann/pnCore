@@ -4,10 +4,10 @@
 
 import { randomUUID } from "crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "fs";
-import { dirname } from "path";
+import { basename, dirname, resolve } from "path";
 import type { AcceptanceScope } from "./acceptance.js";
 import { readFileTail } from "./file-tail.js";
-import { resolveSafePath } from "./safe-path.js";
+import { realpathDeepest, resolveSafePath } from "./safe-path.js";
 import type { TreeSubject } from "./tree-subject.js";
 
 /**
@@ -199,20 +199,20 @@ export function readAllVerifyReports(filePath?: string): GateReport[] {
   return out;
 }
 
-export function loadGateReport(attestationId: string, filePath?: string): GateReport | undefined {
-  let found: GateReport | undefined;
-  for (const ev of readAllVerifyReports(filePath)) {
-    if (ev.attestationId === attestationId) found = ev;
-  }
-  return found;
-}
-
 /** Commands that run a test suite. When one is detected for a cwd, acceptance requires it. */
 export const TEST_COMMAND_IDS: readonly string[] = ["npm_test", "npm_test_full", "pytest"];
 
-/** One verify command in one directory: the unit reports are grouped by for scoring. */
-export function verifyCommandKey(r: Pick<GateReport, "cwd" | "commandId" | "argv">): string {
-  return `${r.cwd}\0${r.commandId ?? r.argv.join(" ")}`;
+/**
+ * One verify command in one directory: the unit reports are grouped by for scoring. The directory
+ * is its real path and the command is the argv that ran, with the program reduced to its name, so
+ * a symlinked cwd, a catalog id and the same command passed as argv share one group (WR-6 part 1b).
+ */
+export function verifyCommandKey(
+  r: Pick<GateReport, "cwd" | "argv">,
+  realpath: (p: string) => string = (p) => realpathDeepest(resolve(p))
+): string {
+  const [program = "", ...rest] = r.argv;
+  return [realpath(r.cwd), basename(program), ...rest].join("\0");
 }
 
 export function gatePassed(report: GateReport): boolean {

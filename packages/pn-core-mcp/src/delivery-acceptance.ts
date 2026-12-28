@@ -17,7 +17,10 @@ import {
   verifyCommandKey,
   type GateReport,
 } from "./verify-attest.js";
-import { sameTree, treeSubjects, type TreeSubject } from "./tree-subject.js";
+import { existsSync } from "fs";
+import { dirname, join, relative, resolve, sep } from "path";
+import { realpathDeepest, safeBase } from "./safe-path.js";
+import { sameTree, treeSubjects } from "./tree-subject.js";
 
 const DELIVERY_GATES = ["reviewComplete", "skepticOutputPassed"] as const;
 
@@ -78,15 +81,53 @@ function commandLabel(r: GateReport): string {
   return r.commandId ?? r.argv.join(" ");
 }
 
+/** Files that make a directory a project root for the nearest-manifest rule (WR-6 part 1b). */
+export const PROJECT_MANIFESTS: readonly string[] = [
+  "package.json",
+  "pyproject.toml",
+  "setup.py",
+  "setup.cfg",
+  "pytest.ini",
+];
+
+function within(base: string, target: string): boolean {
+  return target === base || target.startsWith(base + sep);
+}
+
 /**
- * Verify evidence for one run (ADR-0035, scoring rule b of the 2026-12-12 war room).
+ * Nearest directory at or above `abs` (a changed path) and inside `workspace` that holds a project
+ * manifest. Falls back to the workspace root.
+ */
+function nearestManifestDir(abs: string, workspace: string): string {
+  let dir = dirname(abs);
+  while (within(workspace, dir)) {
+    if (PROJECT_MANIFESTS.some((m) => existsSync(join(dir, m)))) return dir;
+    if (dir === workspace) break;
+    dir = dirname(dir);
+  }
+  return workspace;
+}
+
+function displayDir(dir: string, workspace: string): string {
+  const rel = relative(workspace, dir);
+  return rel === "" ? "." : rel.split(sep).join("/");
+}
+
+/**
+ * Verify evidence for one run (ADR-0035, scoring rule b of the 2026-12-12 war room; WR-6 part 1b).
  *
  * The run's whole record counts, not the ids the model lists: `verifyAttestationIds` only has to
- * name reports that exist and belong to the run. Reports are grouped per command and directory.
- * For each group the reports on the delivered tree decide: a red on that tree outranks a green
- * retry, and the red counts whichever run_id it was filed under. A group with no green from this
- * run on the delivered tree is stale. Where a test command is detected for a directory, one must
- * be green there.
+ * name reports that exist and belong to the run. Reports are grouped per real directory and the
+ * argv that ran. For each group the reports on the delivered tree decide: a red on that tree
+ * outranks a green retry, and the red counts whichever run_id, cwd spelling or command form it was
+ * filed under. A group with no green from this run on the delivered tree is stale.
+ *
+ * The delivered tree is the git repository of the workspace. A report from another repository
+ * (a nested `git init`, a directory outside it) proves nothing about it. The server, not the
+ * caller, decides which directories need a green test command: the workspace root, the nearest
+ * manifest directory of every path the run changed, and every directory with reports. Where a
+ * catalog test command is detected for one of them, a catalog test command must be green there;
+ * free argv never satisfies it.
  */
 export function scoreRunVerify(state: Record<string, unknown>): {
   earned: boolean;
@@ -118,29 +159,46 @@ export function scoreRunVerify(state: Record<string, unknown>): {
   if (runReports.length === 0)
     return { earned: false, reasons: [...reasons, "no_verify_attestations"] };
 
-  const finalTrees = new Map<string, TreeSubject | null>();
-  const finalTree = (cwd: string) => {
-    if (!finalTrees.has(cwd)) finalTrees.set(cwd, treeSubjects.resolve(cwd));
-    return finalTrees.get(cwd) ?? null;
+  const realpaths = new Map<string, string>();
+  const real = (p: string) => {
+    if (!realpaths.has(p)) realpaths.set(p, realpathDeepest(resolve(p)));
+    return realpaths.get(p)!;
   };
+  const tops = new Map<string, string | null>();
+  const topOf = (dir: string) => {
+    if (!tops.has(dir)) tops.set(dir, treeSubjects.top(dir));
+    return tops.get(dir) ?? null;
+  };
+  const keyOf = (r: GateReport) => verifyCommandKey(r, real);
+
+  const workspace = real(safeBase);
+  const workspaceTop = topOf(workspace);
+  const tree = treeSubjects.resolve(workspace);
 
   const groups = new Map<string, GateReport[]>();
   for (const r of runReports) {
-    const key = verifyCommandKey(r);
+    const key = keyOf(r);
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
 
   const greenCommands = new Map<string, Set<string>>();
+  const reportDirs = new Set<string>();
   for (const [key, reports] of groups) {
     const sample = reports[0]!;
     const label = commandLabel(sample);
-    const tree = finalTree(sample.cwd);
-    if (!tree) {
+    if (!tree || !workspaceTop) {
       ok = false;
       reasons.push(`tree_unavailable:${label}`);
       continue;
     }
-    const onTree = all.filter((r) => verifyCommandKey(r) === key && sameTree(r.subject, tree));
+    const dir = real(sample.cwd);
+    if (topOf(dir) !== workspaceTop) {
+      ok = false;
+      reasons.push(`foreign_tree:${label}:${dir}`);
+      continue;
+    }
+    reportDirs.add(dir);
+    const onTree = all.filter((r) => keyOf(r) === key && sameTree(r.subject, tree));
     const red = onTree.find((r) => !gatePassed(r));
     if (red) {
       ok = false;
@@ -158,24 +216,42 @@ export function scoreRunVerify(state: Record<string, unknown>): {
       );
       continue;
     }
-    if (green.commandId) {
-      greenCommands.set(
-        sample.cwd,
-        (greenCommands.get(sample.cwd) ?? new Set()).add(green.commandId)
-      );
+    // Only a catalog test command satisfies a required directory; the same argv passed as free
+    // argv shares the group (so its red counts) but never earns the requirement.
+    for (const r of onTree) {
+      if (r.run_id !== runId || !gatePassed(r) || r.treeChanged === true) continue;
+      if (r.commandId && TEST_COMMAND_IDS.includes(r.commandId)) {
+        greenCommands.set(dir, (greenCommands.get(dir) ?? new Set()).add(r.commandId));
+      }
+    }
+  }
+  if (!tree || !workspaceTop) return { earned: false, reasons };
+
+  const required = new Set<string>([workspace, ...reportDirs]);
+  const base = runReports.find((r) => r.subject && topOf(real(r.cwd)) === workspaceTop)?.subject
+    ?.headSha;
+  const changed = treeSubjects.changed(workspaceTop, base);
+  if (changed === null) {
+    ok = false;
+    reasons.push("changed_paths_unavailable");
+  } else {
+    const top = real(workspaceTop);
+    for (const rel of changed) {
+      const abs = join(top, rel);
+      if (within(workspace, abs)) required.add(nearestManifestDir(abs, workspace));
     }
   }
 
-  for (const cwd of new Set(runReports.map((r) => r.cwd))) {
+  for (const dir of [...required].sort()) {
     const detected = TEST_COMMAND_IDS.filter((id) => {
       const entry = getCatalogEntry(id);
-      return entry !== undefined && safeDetect(entry, cwd);
+      return entry !== undefined && safeDetect(entry, dir);
     });
     if (detected.length === 0) continue;
-    const greens = greenCommands.get(cwd) ?? new Set();
+    const greens = greenCommands.get(dir) ?? new Set();
     if (!detected.some((id) => greens.has(id))) {
       ok = false;
-      reasons.push(`required_command_missing:${detected.join("|")}`);
+      reasons.push(`required_command_missing:${displayDir(dir, workspace)}:${detected.join("|")}`);
     }
   }
 
