@@ -209,6 +209,9 @@ const DELIVERY_LEDGER_STEP =
 const fullDevStep0Base =
   "Load get_skill('pn-discovery-questionnaire'). Present all sections (Technical, Backend tech if applicable, Security, Design, Requirements, Scope). Use ask_question when available. Do not infer for security or backend tech. ALSO ask this exact question and capture the answer into state.includeGenerativeMedia (boolean): \"Does this run involve generative media beyond standard UI placeholders — campaigns, film, ComfyUI/T2V pipelines? (yes/no). If yes, set includeGenerativeMedia: true.\" After user confirms, call workflow_step(step=1) with state: { discoverySpec, includeGenerativeMedia }." +
   ANSWERED_FIRST;
+/** Appended to every human-gated full_dev step after 0 when intent is involved (WR-55). */
+const INVOLVED_SUFFIX =
+  " Involved run: REQUIRED: wait for explicit user confirmation before calling the next step, and keep intent: 'involved' in state.";
 const fullDevStep0Involved =
   "REQUIRED (intent=involved): Load get_skill('pn-discovery-questionnaire'). Present each section ONE BY ONE — wait for user answers before proceeding. Do not infer. Use ask_question per section when available. ALSO ask this exact question and capture the answer into state.includeGenerativeMedia (boolean): \"Does this run involve generative media beyond standard UI placeholders — campaigns, film, ComfyUI/T2V pipelines? (yes/no). If yes, set includeGenerativeMedia: true.\" After all sections answered and confirmed, call workflow_step(step=1) with state: { discoverySpec, intent: 'involved', includeGenerativeMedia }." +
   ANSWERED_FIRST;
@@ -1685,30 +1688,15 @@ export function getWorkflowStep(
   const nextDef = step + 1 < steps.length ? steps[step + 1] : null;
   const intent = state.intent as WorkflowIntent | undefined;
   let instruction = def.instruction;
-  let gate = def.gate;
+  const gate = def.gate;
 
-  // full_dev intent=involved: stricter instructions and gates
+  // full_dev intent=involved (WR-55): the base instruction plus one suffix, so involved runs never
+  // get weaker text than default runs. Step 0 keeps its own text (one section at a time).
   if (workflowType === "full_dev" && intent === "involved") {
     if (step === 0) {
       instruction = fullDevStep0Involved;
-    } else if (step === 1) {
-      instruction =
-        "Load get_skill('pn-prior-art-research'). Run from discoverySpec, save to docs/research/. Recommend adapt vs build. REQUIRED: wait for explicit user confirmation before proceeding. After confirmed, call workflow_step(step=2) with state: { priorArt, intent: 'involved' }.";
-      gate = "human";
-    } else if (step === 2) {
-      instruction =
-        "Load get_skill('pn-writing-plans'). Create plan from discoverySpec + priorArt. Save to docs/plans/. Run get_skill('pn-skeptic-challenge') — output both. REQUIRED: wait for user confirmation. After confirmed, call workflow_step(step=3) with state: { plan, skepticPassed: <gate record from workflow_confirm>, intent: 'involved', planArtifactPath, planSummary }." +
-        GATE_STATE_FROM_CONFIRM +
-        " Optional: **createGithubIssues: true** for gated GitHub Issue slicing on step 3 before specialists." +
-        PROBE_OPT_IN;
-    } else if (step === 3) {
-      instruction =
-        "Read pn-core://config/specialists.json. Select specialists (same REQUIRED inclusions as standard flow — see step 3 base instruction). Present list for confirmation. REQUIRED: wait for user confirmation. After confirmed, call workflow_step(step=4) with state: { specialistList, routeConfirmed: <gate record from workflow_confirm>, intent: 'involved' }.";
-    } else if (step === 5) {
-      instruction =
-        "Load get_command('pn-review'). Run review+optimize pass. Apply best practices (pn-core://reference/best-practices.md). Fix once if issues. Run get_skill('pn-skeptic-challenge') post-build. Run get_skill('pn-docs-sync'). Output summary. REQUIRED: wait for user confirmation. After confirmed, call workflow_step(step=6) with state: { reviewComplete: <gate record>, skepticOutputPassed: <gate record>, verifyAttestationIds, intent: 'involved' }." +
-        RELEVANT_GUIDANCE_ONLY +
-        GATE_STATE_FROM_CONFIRM;
+    } else if (gate === "human") {
+      instruction = instruction + INVOLVED_SUFFIX;
     }
   }
 
