@@ -37,6 +37,8 @@ export type GateLogEntry = {
     run_id?: string;
     workflow_type?: string;
     step?: number;
+    /** State key → sha256 of the value this gate approved (ADR-0038). */
+    approved?: Record<string, string>;
 };
 /** gate_id → logged entry, from the gate log workflow_confirm writes. */
 export declare function readGateEntries(gateLogAbsPath: string): Map<string, GateLogEntry>;

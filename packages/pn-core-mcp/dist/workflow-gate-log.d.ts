@@ -12,6 +12,8 @@ export type WorkflowConfirmGateInput = {
     workflowType?: string;
     step?: number;
     path?: string;
+    /** State key → sha256 of the approved value, computed by the server (ADR-0038). */
+    approved?: Record<string, string>;
 };
 export declare function validateWorkflowConfirmGate(input: WorkflowConfirmGateInput, strict?: boolean): string | null;
 /** Keep gate log paths within process.cwd() (same policy as gate_log_append). */
@@ -34,6 +36,8 @@ export type WorkflowGateLogEntry = {
     run_id?: string;
     workflow_type?: string;
     step?: number;
+    /** State key → sha256 of the value this gate approved, computed by the server (ADR-0038). */
+    approved?: Record<string, string>;
 };
 export declare function appendWorkflowGateLog(entry: WorkflowGateLogEntry, filePath?: string, cwd?: string): {
     ok: true;

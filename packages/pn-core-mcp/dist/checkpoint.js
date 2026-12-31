@@ -17,7 +17,7 @@ import { writeFileAtomic } from "./atomic-write.js";
 export const META_KEY = "_pncore";
 export const HANDOFF_SUMMARY_LIMIT = 4000;
 export const LOCK_STALE_MS = 30_000;
-function stableStringify(value) {
+export function stableStringify(value) {
     if (Array.isArray(value))
         return `[${value.map(stableStringify).join(",")}]`;
     if (value && typeof value === "object") {

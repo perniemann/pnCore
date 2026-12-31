@@ -113,7 +113,19 @@ export type GateLogEntry = {
   run_id?: string;
   workflow_type?: string;
   step?: number;
+  /** State key → sha256 of the value this gate approved (ADR-0038). */
+  approved?: Record<string, string>;
 };
+
+function approvedMap(v: unknown): Record<string, string> | undefined {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out = Object.fromEntries(
+    Object.entries(v as Record<string, unknown>).filter(
+      (e): e is [string, string] => typeof e[1] === "string" && /^[a-f0-9]{64}$/.test(e[1])
+    )
+  );
+  return Object.keys(out).length > 0 ? out : undefined;
+}
 
 /** gate_id → logged entry, from the gate log workflow_confirm writes. */
 export function readGateEntries(gateLogAbsPath: string): Map<string, GateLogEntry> {
@@ -132,6 +144,7 @@ export function readGateEntries(gateLogAbsPath: string): Map<string, GateLogEntr
         ...(typeof o.run_id === "string" ? { run_id: o.run_id } : {}),
         ...(typeof o.workflow_type === "string" ? { workflow_type: o.workflow_type } : {}),
         ...(typeof o.step === "number" ? { step: o.step } : {}),
+        ...(approvedMap(o.approved) ? { approved: approvedMap(o.approved) } : {}),
       });
     } catch {
       continue;

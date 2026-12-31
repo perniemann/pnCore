@@ -11,7 +11,9 @@
  * The engine does not read local weights or watch the pipeline run: `modelsUsed` is what the
  * model reports. What the check buys is that the report and the plan name the same, real models.
  */
-import { MODEL_KINDS, MODEL_REGISTRY, modelIdProblem } from "./model-registry.js";
+import { MODEL_ID_PATTERN, MODEL_KINDS, MODEL_REGISTRY, modelIdProblem, } from "./model-registry.js";
+/** Non-global copy: MODEL_ID_PATTERN carries /g, whose lastIndex makes .test stateful. */
+const VENDOR_ID = new RegExp(MODEL_ID_PATTERN.source);
 const SHA256 = /^[a-f0-9]{64}$/i;
 function registeredIds(kind) {
     const ids = MODEL_REGISTRY.filter((e) => e.kind === kind && e.status !== "retired").map((e) => e.id);
@@ -50,6 +52,13 @@ export function pinnedModels(pipelineSpec) {
             out.push({ id, kind, source });
         }
         else if (source === "local") {
+            // A vendor id is never local weights: pinning it by any sha256 would skip the registry,
+            // including for retired ids (ADR-0038).
+            if (MODEL_REGISTRY.some((e) => e.id === id) || VENDOR_ID.test(id)) {
+                return {
+                    error: `pipelineSpec.models[${i}] (${id}): a vendor model id takes source 'api' and is checked against the registry. Source 'local' is for weights files with their own name (checkpoints, VAEs, LoRAs).`,
+                };
+            }
             const sha = typeof m.sha256 === "string" ? m.sha256.trim() : "";
             if (!SHA256.test(sha)) {
                 return {

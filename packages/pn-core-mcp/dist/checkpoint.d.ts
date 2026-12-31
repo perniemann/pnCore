@@ -20,6 +20,7 @@ export type CheckpointMeta = {
     savedAt: string;
     stateHash: string;
 };
+export declare function stableStringify(value: unknown): string;
 export declare function sha256(text: string): string;
 /** Hash of the routing state (envelope excluded, key order irrelevant). */
 export declare function hashState(state: Record<string, unknown>): string;

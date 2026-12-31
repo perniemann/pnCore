@@ -814,6 +814,13 @@ describe("workflows contract", () => {
       );
       expect(err({ models: [{ id: "x", kind: "hologram", source: "local" }] })).toContain("kind");
       expect(err({ models: [{ id: "x", kind: "image", source: "cloud" }] })).toContain("source");
+      // A vendor id pinned as local weights would skip the registry (ADR-0038).
+      const sha = "cd".repeat(32);
+      for (const id of ["veo-3.1-generate-001", "veo-9-ultra", "gpt-6.3-astra", "imagen-4"]) {
+        expect(err({ models: [{ id, kind: "video", source: "local", sha256: sha }] })).toContain(
+          "takes source 'api'"
+        );
+      }
     });
 
     it("media_director step 5 refuses models the plan did not pin (ADR-0036)", () => {
