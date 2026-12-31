@@ -648,6 +648,163 @@ describe("workflow_step: engine-owned gate inputs (ADR-0033)", () => {
   });
 });
 
+describe("workflow_step: approved values are bound to their gate (ADR-0038)", () => {
+  const writeRunLog = (entries: Array<Record<string, unknown>>) => {
+    mkdirSync(join(ws, ".pncore"), { recursive: true });
+    writeFileSync(
+      join(ws, ".pncore", "workflow-runs.jsonl"),
+      entries.map((e) => JSON.stringify(e)).join("\n") + "\n"
+    );
+  };
+  const served = (runId: string, workflowType: string, step: number, nextStep: number) => ({
+    ts: new Date().toISOString(),
+    runId,
+    workflowType,
+    step,
+    nextStep,
+    done: false,
+  });
+  const confirm = async (
+    runId: string,
+    workflowType: "design" | "media_director",
+    step: number,
+    approves?: Record<string, unknown>
+  ) => {
+    const r = body(
+      await h.handleWorkflowConfirm({
+        question: "Q?",
+        options: ["proceed", "revise"],
+        context: "c",
+        gate_type: "skeptic",
+        verdict: "proceed",
+        run_id: runId,
+        workflowType,
+        step,
+        ...(approves ? { approves } : {}),
+      })
+    );
+    return { verdict: "proceed", gate_id: r.gate_id as string, confirmed_at: "t" };
+  };
+  const plan = { pages: ["home"], tokens: { accent: "#dc2626" } };
+
+  it("workflow_confirm logs the server's digest of each approved value", async () => {
+    const r = body(
+      await h.handleWorkflowConfirm({
+        question: "Q?",
+        options: ["proceed"],
+        verdict: "proceed",
+        approves: { plan },
+      })
+    );
+    const digest = (r.approved as Record<string, string>).plan;
+    expect(digest).toMatch(/^[a-f0-9]{64}$/);
+    // Key order does not change the digest.
+    const again = body(
+      await h.handleWorkflowConfirm({
+        question: "Q?",
+        options: ["proceed"],
+        approves: { plan: { tokens: { accent: "#dc2626" }, pages: ["home"] } },
+      })
+    );
+    expect((again.approved as Record<string, string>).plan).toBe(digest);
+    const logged = JSON.parse(
+      readFileSync(join(ws, ".pncore", "gate-log.jsonl"), "utf-8")
+        .trim()
+        .split("\n")[0]!
+    );
+    expect(logged.approved).toEqual({ plan: digest });
+    expect(
+      code(
+        await h.handleWorkflowConfirm({ question: "Q?", options: ["a"], approves: { plan: null } })
+      )
+    ).toBe("INVALID_GATE");
+  });
+
+  it.each([
+    ["default", {}],
+    ["involved", { intent: "involved" }],
+  ])("%s: a plan changed after its gate is refused", async (_mode, extra) => {
+    writeRunLog([{ ...served("A1", "design", 1, 2), ...extra }]);
+    const gate = await confirm("A1", "design", 1, { plan });
+    const step2 = (state: Record<string, unknown>) =>
+      h.handleWorkflowStep({
+        workflowType: "design",
+        step: 2,
+        state: { run_id: "A1", skepticPassed: gate, skepticVerdict: "v", ...extra, ...state },
+      });
+    const swapped = await step2({ plan: { ...plan, pages: ["home", "pricing"] } });
+    expect(code(swapped)).toBe("INVALID_GATE");
+    expect(body(swapped).error).toMatch(/state\.plan differs from the value gate/);
+    const ok = await step2({ plan });
+    expect(ok.isError).toBeFalsy();
+    expect(body(ok).nextStep).toBe(3);
+  });
+
+  it("strict records refuse a gate that does not record what it approved", async () => {
+    writeRunLog([{ ...served("A2", "design", 1, 2), intent: "involved" }]);
+    const bare = await confirm("A2", "design", 1);
+    const r = await h.handleWorkflowStep({
+      workflowType: "design",
+      step: 2,
+      state: { run_id: "A2", intent: "involved", plan, skepticPassed: bare, skepticVerdict: "v" },
+    });
+    expect(code(r)).toBe("INVALID_GATE");
+    expect(body(r).error).toMatch(/approves \{ plan \}/);
+  });
+
+  it("re-planning at the gate step frees the value; the newer gate decides", async () => {
+    writeRunLog([served("A3", "design", 1, 2)]);
+    const first = await confirm("A3", "design", 1, { plan });
+    const at = (step: number, state: Record<string, unknown>) =>
+      h.handleWorkflowStep({
+        workflowType: "design",
+        step,
+        state: { run_id: "A3", skepticVerdict: "v", ...state },
+      });
+    expect((await at(2, { plan, skepticPassed: first })).isError).toBeFalsy();
+    const plan2 = { ...plan, pages: ["home", "about"] };
+    // Step 1 re-plans: the gate issued at step 1 does not bind step 1 itself.
+    expect((await at(1, { discoverySpec: "d", plan: plan2 })).isError).toBeFalsy();
+    const second = await confirm("A3", "design", 1, { plan: plan2 });
+    expect((await at(2, { plan: plan2, skepticPassed: second })).isError).toBeFalsy();
+    // The old record cannot carry the new plan, and the old plan no longer passes.
+    expect(code(await at(2, { plan: plan2, skepticPassed: first }))).toBe("INVALID_GATE");
+    expect(code(await at(2, { plan, skepticPassed: second }))).toBe("INVALID_GATE");
+  });
+
+  it("media_director: a pipelineSpec swapped after the step 3 gate fails at produce", async () => {
+    const pipelineSpec = {
+      models: [{ id: "veo-3.1-generate-001", kind: "video", source: "api" }],
+    };
+    const shotPlan = "3 segments";
+    writeRunLog([{ ...served("M1", "media_director", 3, 4), intent: "involved" }]);
+    const gate = await confirm("M1", "media_director", 3, { shotPlan, pipelineSpec });
+    const base = { run_id: "M1", intent: "involved", shotPlan };
+    const at4 = await h.handleWorkflowStep({
+      workflowType: "media_director",
+      step: 4,
+      state: { ...base, pipelineSpec, skepticPassed: gate },
+    });
+    expect(body(at4).nextStep).toBe(5);
+    const swapped = {
+      models: [{ id: "gemini-nano-banana-3", kind: "image", source: "api" }],
+    };
+    const at5 = await h.handleWorkflowStep({
+      workflowType: "media_director",
+      step: 5,
+      state: {
+        ...base,
+        pipelineSpec: swapped,
+        produceComplete: true,
+        outputPaths: ["a.png"],
+        modelsUsed: ["gemini-nano-banana-3"],
+      },
+    });
+    expect(code(at5)).toBe("INVALID_GATE");
+    expect(body(at5).error).toMatch(/state\.pipelineSpec differs/);
+  });
+});
+
 describe("report_usage, handoff and gate logs", () => {
   it("validates observedBy, writes to a path, and maps traversal and IO errors", async () => {
     expect(

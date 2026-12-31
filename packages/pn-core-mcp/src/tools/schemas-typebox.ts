@@ -166,6 +166,7 @@ export const typeboxSchemas: Record<string, TSchema> = {
     workflowType: Type.Optional(workflowTypeSchema),
     step: Type.Optional(Type.Integer({ minimum: 0 })),
     path: Type.Optional(Type.String()),
+    approves: Type.Optional(Type.Record(Type.String(), Type.Unknown())),
   }),
   approval_checkpoint: Type.Object({
     approval_token: Type.String(),

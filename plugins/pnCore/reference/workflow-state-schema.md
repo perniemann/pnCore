@@ -510,6 +510,10 @@ Under strict gate records (`strictSkepticGates` on, or `intent: "involved"`), ev
 - a gate type that fits the key: `skepticPassed` and `skepticOutputPassed` need `gate_type: "skeptic"`, every other key refuses a skeptic gate;
 - single use: one `gate_id` backs one key, in the same state and across the run (the run log records `gateRecords` per step). A gate that sent the run back from a step does not back that step again.
 
+## Approved values (ADR-0038)
+
+`workflow_confirm` takes `approves`, a map of state key to the exact value the gate approves. The server logs the sha256 of each value in the gate record (`approved`). Every later step of the run refuses a state value that differs from what a gate of this run approved; the newer gate decides, and a record in state vouches only for its own approval. The gate's own step is not bound, so re-planning there works. Under strict gate records, design `skepticPassed` must approve `plan`, and `media_director` `skepticPassed` must approve `shotPlan` and `pipelineSpec`. Limit: the digest binds what passed the gate to what gets built; it does not prove a person read it.
+
 Probe phase: with the run log on, a `probeResult` counts only after the engine served the probe phase at that step in this run, and the server measures the minutes from that entry. Once served, the probe must be answered.
 
 Limit: a `workflow_confirm` record is still invoked by the model. `approval_checkpoint` stays the hard human gate.

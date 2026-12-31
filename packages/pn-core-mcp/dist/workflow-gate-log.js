@@ -70,5 +70,8 @@ export function createWorkflowGateLogEntry(input) {
         ...(input.run_id?.trim() ? { run_id: input.run_id.trim() } : {}),
         ...(input.workflowType ? { workflow_type: input.workflowType } : {}),
         ...(typeof input.step === "number" ? { step: input.step } : {}),
+        ...(input.approved && Object.keys(input.approved).length > 0
+            ? { approved: input.approved }
+            : {}),
     };
 }

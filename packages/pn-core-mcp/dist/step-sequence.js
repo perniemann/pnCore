@@ -75,6 +75,12 @@ export function stepSequenceError(opts) {
         ? `Step ${step} is not reachable: run ${explicitRunId} has no served ${workflowType} step. Start at step 0.`
         : `Step ${step} is not reachable for run ${explicitRunId}: the engine served or pointed to ${workflowType} steps [${list.join(", ")}]. Call one of those; the engine decides the next step.`;
 }
+function approvedMap(v) {
+    if (!v || typeof v !== "object" || Array.isArray(v))
+        return undefined;
+    const out = Object.fromEntries(Object.entries(v).filter((e) => typeof e[1] === "string" && /^[a-f0-9]{64}$/.test(e[1])));
+    return Object.keys(out).length > 0 ? out : undefined;
+}
 /** gate_id → logged entry, from the gate log workflow_confirm writes. */
 export function readGateEntries(gateLogAbsPath) {
     const out = new Map();
@@ -95,6 +101,7 @@ export function readGateEntries(gateLogAbsPath) {
                 ...(typeof o.run_id === "string" ? { run_id: o.run_id } : {}),
                 ...(typeof o.workflow_type === "string" ? { workflow_type: o.workflow_type } : {}),
                 ...(typeof o.step === "number" ? { step: o.step } : {}),
+                ...(approvedMap(o.approved) ? { approved: approvedMap(o.approved) } : {}),
             });
         }
         catch {

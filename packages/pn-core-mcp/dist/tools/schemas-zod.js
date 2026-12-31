@@ -262,6 +262,10 @@ export const workflowConfirmSchema = {
         .string()
         .optional()
         .describe("Optional JSONL path for gate audit log (default .pncore/gate-log.jsonl)"),
+    approves: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("State key → the exact value this gate approves (e.g. { plan } or { shotPlan, pipelineSpec }). The server logs its sha256 and refuses a later step of the run whose state value differs (ADR-0038)."),
 };
 export const approvalCheckpointSchema = {
     approval_token: z

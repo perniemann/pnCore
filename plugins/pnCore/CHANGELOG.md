@@ -4,6 +4,23 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-31
+
+Gates bind the values they approve (ADR-0038). War-room item WR-42, part 2, first half.
+
+### Added
+
+- **`workflow_confirm` takes `approves`.** A map of state key to the value the gate approves. The server logs the sha256 of each value in the gate record and returns it.
+
+### Changed
+
+- **A value cannot change after its gate.** Every later step of the run refuses a state value that differs from what a gate of this run approved (`INVALID_GATE`). The newer gate decides; a record in state vouches only for its own approval; the gate's own step stays free, so re-planning works.
+- **Strict plan gates must say what they approved.** Under strict gate records, design `skepticPassed` approves `plan`, and `media_director` `skepticPassed` approves `shotPlan` and `pipelineSpec`.
+
+### Fixed
+
+- **A vendor model id no longer passes as local weights.** `source: "local"` is refused for any registry id, retired ones included, and for any vendor-shaped id, so a 64-hex string cannot skip the registry.
+
 ## [0.36.1] - 2026-12-28
 
 Involved `full_dev` runs get the full instructions. War-room item WR-55.

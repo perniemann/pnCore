@@ -249,6 +249,7 @@ export declare const workflowConfirmSchema: {
     }>>;
     readonly step: z.ZodOptional<z.ZodNumber>;
     readonly path: z.ZodOptional<z.ZodString>;
+    readonly approves: z.ZodOptional<z.ZodRecord<z.ZodString, z.ZodUnknown>>;
 };
 export declare const approvalCheckpointSchema: {
     readonly approval_token: z.ZodString;

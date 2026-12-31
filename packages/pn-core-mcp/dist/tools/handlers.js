@@ -2,6 +2,7 @@ import { appendFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { reservedTrailError } from "../trail-guard.js";
 import { dirname, join } from "path";
 import { noGoTicketRequired } from "../skeptic-gate-state.js";
+import { approvalBindingError, approvedDigests } from "../approval-digest.js";
 import { gateRecordIds, gateRecordProblems, gateRecordProvenanceError, intentLatchError, probeBinding, readGateEntries, readServedSteps, servedLoopBacks, stepSequenceError, withLoggedVerdicts, } from "../step-sequence.js";
 import { listSkills, getSkill, listAgents, listInternalAgents, getAgent, listCommands, getCommand, listRules, getRule, } from "../content.js";
 import { getWorkflowStep, isCapReached, loopsBackOnFailedOutput, modelHarness, PROBE_STEPS, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
@@ -360,6 +361,17 @@ export async function handleWorkflowStep(args) {
     const provenanceError = gateRecordProvenanceError(st, gateEntries, gateCtx);
     if (provenanceError)
         return mcpError("INVALID_GATE", provenanceError, { workflowType, step });
+    // ADR-0038: a value a gate of this run approved cannot change after the gate.
+    const approvalError = approvalBindingError({
+        workflowType,
+        step,
+        runId: explicitRunId,
+        state: st,
+        entries: gateEntries,
+        served,
+    });
+    if (approvalError)
+        return mcpError("INVALID_GATE", approvalError, { workflowType, step });
     st = withLoggedVerdicts(st, gateEntries);
     const engineFacts = {
         ...(runLogOn ? { loopCount: servedLoopBacks(served, workflowType, step) } : {}),
@@ -535,7 +547,11 @@ export async function handleWorkflowHandoffAppend(args) {
     }
 }
 export async function handleWorkflowConfirm(args) {
-    const { question, options, context, gate_type, verdict, must_fix_summary, run_id, workflowType, step, path: filePath, } = args;
+    const { question, options, context, gate_type, verdict, must_fix_summary, run_id, workflowType, step, path: filePath, approves, } = args;
+    const approved = approvedDigests(approves);
+    if (approved && "error" in approved) {
+        return mcpError("INVALID_GATE", approved.error, { gate_type, verdict });
+    }
     const gateInput = {
         question,
         options,
@@ -547,6 +563,7 @@ export async function handleWorkflowConfirm(args) {
         workflowType,
         step,
         path: filePath,
+        ...(approved ? { approved: approved } : {}),
     };
     const validationError = validateWorkflowConfirmGate(gateInput, strictSkepticGatesEnabled());
     if (validationError) {
@@ -581,6 +598,7 @@ export async function handleWorkflowConfirm(args) {
         gate_type: logEntry.gate_type,
         ...(verdict != null ? { verdict } : {}),
         ...(logEntry.run_id ? { run_id: logEntry.run_id } : {}),
+        ...(logEntry.approved ? { approved: logEntry.approved } : {}),
     }));
 }
 export async function handleApprovalCheckpoint(args) {
