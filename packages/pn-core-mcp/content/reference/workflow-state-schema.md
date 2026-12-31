@@ -327,12 +327,12 @@ Opt-in deep flow for generative media (campaigns, film, ComfyUI/T2V pipelines). 
 | 0 | (none) | request, grillTopics? |
 | 1 | request | requiredTopics, grillComplete, ipClearance |
 | 2 | requiredTopics, grillComplete, ipClearance | briefPath, brief |
-| 3 | briefPath, brief | shotPlan, pipelineSpec, skepticPassed |
-| 4 | shotPlan, pipelineSpec (with `models`), skepticPassed | produceComplete, outputPaths, modelsUsed |
+| 3 | briefPath, brief | shotPlan, pipelineSpec, mediaContract, skepticPassed |
+| 4 | shotPlan, pipelineSpec (with `models`), mediaContract, skepticPassed | produceComplete, outputPaths, modelsUsed |
 | 5 | produceComplete, outputPaths, modelsUsed, pipelineSpec | reviewPassed |
 | 6 | reviewPassed | (summary; no new keys) |
 
-**State shape (media_director):** `{ run_id?, request?, grillTopics?, requiredTopics?, grillComplete?, ipClearance?, briefPath?, brief?, shotPlan?, pipelineSpec?, skepticPassed?, produceComplete?, outputPaths?, modelsUsed?, reviewPassed? }`
+**State shape (media_director):** `{ run_id?, request?, grillTopics?, requiredTopics?, grillComplete?, ipClearance?, briefPath?, brief?, shotPlan?, pipelineSpec?, mediaContract?, skepticPassed?, produceComplete?, outputPaths?, modelsUsed?, reviewPassed? }`
 
 - **request:** string — deliverable kind from step 0 (stills | video | pipeline | mix) plus any free-form context.
 - **ipClearance:** gate record from `workflow_confirm` (gate_type `discovery`) answering the fixed Licensing-policy question on third-party characters, franchises, trademarks and protected designs. Step 2 refuses `false` and any record whose verdict is not `proceed`, in every mode. Under strict gate records a bare `true` is refused and the gate_id must be in the gate log; in default mode a bare `true` passes (ADR-0031).
@@ -342,6 +342,7 @@ Opt-in deep flow for generative media (campaigns, film, ComfyUI/T2V pipelines). 
 - **briefPath:** string — `docs/media/<slug>-brief.md`.
 - **shotPlan:** string or object — shot list with prompts + camera/lighting (stills) or segment plan (video).
 - **pipelineSpec:** object — pipeline choice (ComfyUI / closed API / hybrid) with pinned checkpoints, VAEs, seeds and dtype, plus `models: [{ id, kind, source, sha256? }]` naming every generative model the pipeline calls (ADR-0036). `kind` is one of `image`, `video`, `music`, `tts`, `stt`, `llm`. `source: "api"` (the default) needs a model-registry id of that kind that is not retired; the refusal names the registered ids. `source: "local"` (ComfyUI checkpoints, VAEs, LoRAs) needs the 64-character sha256 of the weights file. Steps 4 and 5 refuse a plan without it.
+- **mediaContract:** object — `{ outputs: [{ path, width?, height?, fps?, durationSec?, frames?, videoCodec?, container?, audioChannels?, audioCodec?, integratedLufs?, truePeakDbtp? }] }`, one entry per delivered file, written to `docs/media/<slug>-contract.json` at step 3 and approved by the plan gate with `approves { shotPlan, pipelineSpec, mediaContract }` (ADR-0039). Step 4 refuses a plan without it. With `disposeVerify` on, `workflow_verify({ run_id, commandId: "media_conform", contract })` reads the file, refuses it unless the newest plan gate of the run approved exactly that contract, and measures every output with ffprobe and ffmpeg ebur128. Tolerances are server constants: fps ±0.01, duration ±0.05 s, integrated loudness ±1 LU, true peak at most 0.1 dB over the ceiling; sizes, codecs, channels and frame counts are exact. Step 5 refuses unless the newest `media_conform` report on the approved contract is green. With `disposeVerify` off nothing measures the files.
 - **modelsUsed:** string[] — ids of every model produce called. Step 5 refuses an id that `pipelineSpec.models` does not pin, and an api id retired since planning; pass `pipelineSpec` along. The engine does not read local weights or watch the pipeline: `modelsUsed` is reported, and the check makes the report and the plan name the same registered models.
 - **outputPaths:** string[] — generated asset paths under `assets/` (or path from brief).
 
@@ -427,7 +428,7 @@ Requires **`bestOfN.enabled: true`** in `pn-core://config/features.json` or `PNC
 
 When **`disposeVerify`** is true (`PNCORE_FEATURES` or `PNCORE_DISPOSE_VERIFY=1`):
 
-- Call **`workflow_verify`** with a catalog `commandId` (`npm_test`, `npm_test_full`, `npm_validate`, `ruff_check`, `pytest`). The server runs argv with **no shell**. A red suite is a completed verify (`ok: true`, `exitCode !== 0`).
+- Call **`workflow_verify`** with a catalog `commandId` (`npm_test`, `npm_test_full`, `npm_validate`, `ruff_check`, `pytest`). The server runs argv with **no shell**. `media_conform` is separate: it takes `contract` instead of a cwd command and measures media files (ADR-0039). A red suite is a completed verify (`ok: true`, `exitCode !== 0`).
 - Tournament step 2 requires **`verifyAttestationIds`** (or `objectiveGateResults[].attestationId`). The server computes `passed` from attested `exitCode`. Agent-supplied `passed` is ignored. An unlisted red report of the same run for a listed candidate also kills that candidate (ADR-0035).
 - **`workflow_step`** may return **`acceptance`**: `{ phasesPassed, verifyEarned, humanEarned, accepted, reasons[], scope? }`. `accepted === false` with `phasesPassed === true` is a first-class result (all candidates red). `scope` (`source` < `static` < `runtime` < `product`) is the strongest evidence the server holds; the server never earns more than `static`. `humanEarned` needs `reviewComplete` and `skepticOutputPassed` records whose gates are bound to this run in the gate log (the strict binding rules below, checked in every mode); otherwise `reasons` names `<key>_gate_unverified:<gate_id>`. It does not prove that a person answered.
 - **full_dev step 6** returns `acceptance: "unearned"` (a string, no event written) when neither `disposeVerify` nor `strictSkepticGates` is on; the delivery ledger in the instruction is then the only acceptance record.

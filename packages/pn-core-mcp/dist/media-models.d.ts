@@ -24,3 +24,19 @@ export declare function pinnedModels(pipelineSpec: unknown): PinnedModel[] | {
 };
 /** Why media_director may not enter `step`, or undefined. */
 export declare function mediaModelError(step: number, state: Record<string, unknown>): string | undefined;
+/** Step 4 needs the media contract the step 3 gate approved (ADR-0039). */
+export declare function mediaContractError(step: number, state: Record<string, unknown>): string | undefined;
+export type MediaConformFact = {
+    status: "green";
+    attestationId: string;
+} | {
+    status: "red";
+    attestationId: string;
+    findings: string[];
+} | {
+    status: "missing";
+} | {
+    status: "no_contract";
+};
+/** Review needs a green conform on the approved contract when the handler checked it. */
+export declare function mediaConformError(step: number, fact: MediaConformFact | undefined): string | undefined;

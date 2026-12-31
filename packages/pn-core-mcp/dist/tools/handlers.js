@@ -2,7 +2,8 @@ import { appendFileSync, mkdirSync, existsSync, readFileSync } from "fs";
 import { reservedTrailError } from "../trail-guard.js";
 import { dirname, join } from "path";
 import { noGoTicketRequired } from "../skeptic-gate-state.js";
-import { approvalBindingError, approvedDigests } from "../approval-digest.js";
+import { approvalBindingError, approvalDigest, approvedDigests } from "../approval-digest.js";
+import { CONFORM_OUTPUT_CAP, measureOutput, parseMediaContract } from "../media-conform.js";
 import { gateRecordIds, gateRecordProblems, gateRecordProvenanceError, intentLatchError, probeBinding, readGateEntries, readServedSteps, servedLoopBacks, stepSequenceError, withLoggedVerdicts, } from "../step-sequence.js";
 import { listSkills, getSkill, listAgents, listInternalAgents, getAgent, listCommands, getCommand, listRules, getRule, } from "../content.js";
 import { getWorkflowStep, isCapReached, loopsBackOnFailedOutput, modelHarness, PROBE_STEPS, PUBLIC_WORKFLOW_TYPES, resolveStepTier, workflowSteps, } from "../workflows.js";
@@ -18,7 +19,7 @@ import { truncateResourceBody } from "../resource-truncate.js";
 import { disposeVerifyAllowArgvEnabled, disposeVerifyEnabled, loadFeatures, strictSkepticGatesEnabled, } from "../features.js";
 import { resolveCatalogArgv } from "../verify-catalog.js";
 import { VerifyPolicyError, assertSafeArgv, resolveSandboxBackend, sandboxLabel, spawnFailureResult, spawnVerify, } from "../verify-sandbox.js";
-import { appendRunEvent, classifyVerify, newAttestationId, readRunEvents, } from "../verify-attest.js";
+import { appendRunEvent, classifyVerify, gatePassed, newAttestationId, readAllVerifyReports, readRunEvents, } from "../verify-attest.js";
 import { sameTree, treeSubjects } from "../tree-subject.js";
 import { buildPreflightEvent } from "../verify-preflight.js";
 import { recordStateSave, resolveStatePath } from "../state-path.js";
@@ -376,6 +377,10 @@ export async function handleWorkflowStep(args) {
     const engineFacts = {
         ...(runLogOn ? { loopCount: servedLoopBacks(served, workflowType, step) } : {}),
         gateProblems: gateRecordProblems(st, gateEntries, gateCtx),
+        // ADR-0039: with verify on, review needs a green conform on the approved contract.
+        ...(workflowType === "media_director" && step === 5 && disposeVerifyEnabled() && explicitRunId
+            ? { mediaConform: mediaConformFact(explicitRunId) }
+            : {}),
     };
     let result = getWorkflowStep(workflowType, step, st, engineFacts);
     let ticketConsumed = false;
@@ -824,6 +829,8 @@ export async function handleWorkflowVerify(args) {
     if (!disposeVerifyEnabled() && !args.preflight_only) {
         return mcpError("DISPOSE_UNAVAILABLE", "workflow_verify is off. Set PNCORE_DISPOSE_VERIFY=1 or PNCORE_FEATURES.disposeVerify true.", {});
     }
+    if (args.commandId === MEDIA_CONFORM_ID)
+        return handleMediaConform(args);
     const hasCmd = typeof args.commandId === "string" && args.commandId.trim() !== "";
     const hasArgv = Array.isArray(args.argv) && args.argv.length > 0;
     if (hasCmd === hasArgv) {
@@ -931,6 +938,123 @@ export async function handleWorkflowVerify(args) {
     if ("error" in written)
         return mcpError("PATH_TRAVERSAL", written.error, {});
     return textContent(JSON.stringify({ ok: true, ...report }));
+}
+const MEDIA_CONFORM_ID = "media_conform";
+/** Digest of the newest mediaContract a non-revise gate of this run approved, from the gate log. */
+function approvedContractDigest(runId) {
+    const gateLogSafe = resolveSafePath(defaultGateLogPath);
+    if ("error" in gateLogSafe)
+        return undefined;
+    let digest;
+    for (const e of readGateEntries(gateLogSafe.resolved).values()) {
+        if (e.run_id !== runId || e.workflow_type !== "media_director" || e.verdict === "revise")
+            continue;
+        if (e.approved?.mediaContract)
+            digest = e.approved.mediaContract;
+    }
+    return digest;
+}
+/** media_director step 5: the newest media_conform report on the approved contract decides. */
+function mediaConformFact(runId) {
+    const digest = approvedContractDigest(runId);
+    if (!digest)
+        return { status: "no_contract" };
+    const last = readAllVerifyReports()
+        .filter((r) => r.run_id === runId && r.commandId === MEDIA_CONFORM_ID && r.contractDigest === digest)
+        .at(-1);
+    if (!last)
+        return { status: "missing" };
+    if (gatePassed(last))
+        return { status: "green", attestationId: last.attestationId };
+    let findings = [];
+    try {
+        const parsed = JSON.parse(last.stdoutTail);
+        if (Array.isArray(parsed.findings))
+            findings = parsed.findings.map(String);
+    }
+    catch {
+        findings = ["report unreadable"];
+    }
+    return { status: "red", attestationId: last.attestationId, findings };
+}
+/**
+ * workflow_verify commandId media_conform (ADR-0039). The server reads the contract file, refuses
+ * it unless a gate of this run approved exactly that contract, measures every output it names
+ * with ffprobe and ebur128 against server tolerances, and files the report as a verify event.
+ */
+async function handleMediaConform(args) {
+    const contractRel = args.contract?.trim() ?? "";
+    if (!contractRel) {
+        return mcpError("INVALID_STATE", "media_conform needs contract: the path of the approved media contract JSON.", {});
+    }
+    const contractSafe = resolveSafePath(contractRel);
+    if ("error" in contractSafe)
+        return mcpError("PATH_TRAVERSAL", contractSafe.error, { path: contractRel });
+    let raw;
+    try {
+        raw = JSON.parse(readFileSync(contractSafe.resolved, "utf-8"));
+    }
+    catch (err) {
+        return mcpError("INVALID_STATE", `media_conform cannot read ${contractRel}: ${String(err)}`, {});
+    }
+    const contract = parseMediaContract(raw);
+    if ("error" in contract)
+        return mcpError("INVALID_STATE", contract.error, { path: contractRel });
+    const digest = approvalDigest(raw);
+    if (approvedContractDigest(args.run_id) !== digest) {
+        return mcpError("INVALID_GATE", `${contractRel} is not the media contract the newest plan gate of run ${args.run_id} approved. Confirm the plan at step 3 with approves { mediaContract } set to this contract.`, { path: contractRel });
+    }
+    const subjectBefore = treeSubjects.resolve(safeBase);
+    const startedAt = new Date().toISOString();
+    const findings = [];
+    let toolMissing = false;
+    for (const spec of contract.outputs) {
+        const out = resolveSafePath(spec.path);
+        if ("error" in out) {
+            findings.push(`${spec.path}: outside the workspace`);
+            continue;
+        }
+        if (!existsSync(out.resolved)) {
+            findings.push(`${spec.path}: missing`);
+            continue;
+        }
+        const m = await measureOutput(spec, out.resolved, safeBase);
+        if (m.error === "ENOENT")
+            toolMissing = true;
+        findings.push(...m.findings);
+    }
+    const finishedAt = new Date().toISOString();
+    const exitCode = findings.length === 0 ? 0 : 1;
+    const report = {
+        kind: "verify",
+        run_id: args.run_id,
+        commandId: MEDIA_CONFORM_ID,
+        argv: ["ffprobe", contractRel],
+        cwd: safeBase,
+        exitCode,
+        timedOut: false,
+        stdoutTail: JSON.stringify({
+            contract: contractRel,
+            outputs: contract.outputs.length,
+            findings,
+        }).slice(0, CONFORM_OUTPUT_CAP),
+        stderrTail: "",
+        startedAt,
+        finishedAt,
+        attestationId: newAttestationId(),
+        workflowType: args.workflowType,
+        step: args.step,
+        // ffprobe and ffmpeg read files with server-owned argv; they do not run in the verify jail.
+        sandbox: { backend: "unavailable", jailed: false },
+        failureClass: exitCode === 0 ? "none" : toolMissing ? "missing_input" : "behavioral",
+        contractDigest: digest,
+        ...(args.owner ? { owner: args.owner } : {}),
+        ...(subjectBefore ? { subject: subjectBefore } : {}),
+    };
+    const written = appendRunEvent(report);
+    if ("error" in written)
+        return mcpError("PATH_TRAVERSAL", written.error, {});
+    return textContent(JSON.stringify({ ok: true, ...report, findings }));
 }
 /** kinds served from the non-events trails; verify + acceptance stay in run-events.jsonl. */
 const TRAIL_KIND = {

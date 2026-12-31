@@ -19,6 +19,7 @@ import {
   modelIdProblem,
   type ModelKind,
 } from "./model-registry.js";
+import { parseMediaContract } from "./media-conform.js";
 
 /** Non-global copy: MODEL_ID_PATTERN carries /g, whose lastIndex makes .test stateful. */
 const VENDOR_ID = new RegExp(MODEL_ID_PATTERN.source);
@@ -113,4 +114,35 @@ export function mediaModelError(step: number, state: Record<string, unknown>): s
     }
   }
   return undefined;
+}
+
+/** Step 4 needs the media contract the step 3 gate approved (ADR-0039). */
+export function mediaContractError(
+  step: number,
+  state: Record<string, unknown>
+): string | undefined {
+  if (step !== 4) return undefined;
+  const parsed = parseMediaContract(state.mediaContract);
+  return "error" in parsed ? `Step 4 blocked: ${parsed.error}` : undefined;
+}
+
+export type MediaConformFact =
+  | { status: "green"; attestationId: string }
+  | { status: "red"; attestationId: string; findings: string[] }
+  | { status: "missing" }
+  | { status: "no_contract" };
+
+/** Review needs a green conform on the approved contract when the handler checked it. */
+export function mediaConformError(
+  step: number,
+  fact: MediaConformFact | undefined
+): string | undefined {
+  if (step !== 5 || fact === undefined || fact.status === "green") return undefined;
+  if (fact.status === "no_contract") {
+    return "Step 5 blocked: no gate of this run approved a mediaContract. Re-plan at step 3 and confirm the plan with approves { shotPlan, pipelineSpec, mediaContract }.";
+  }
+  if (fact.status === "missing") {
+    return "Step 5 blocked: no media_conform report on the approved contract. Call workflow_verify({ run_id, commandId: 'media_conform', contract: <contract path> }) after produce.";
+  }
+  return `Step 5 blocked: media_conform ${fact.attestationId} found ${fact.findings.length} deviation(s) from the approved contract: ${fact.findings.slice(0, 5).join("; ")}. Fix the outputs at step 4 and verify again.`;
 }

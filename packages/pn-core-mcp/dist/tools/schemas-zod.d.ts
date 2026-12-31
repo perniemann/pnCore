@@ -336,6 +336,7 @@ export declare const workflowVerifySchema: {
     readonly run_id: z.ZodString;
     readonly commandId: z.ZodOptional<z.ZodString>;
     readonly argv: z.ZodOptional<z.ZodArray<z.ZodString>>;
+    readonly contract: z.ZodOptional<z.ZodString>;
     readonly cwd: z.ZodOptional<z.ZodString>;
     readonly timeoutMs: z.ZodOptional<z.ZodNumber>;
     readonly candidate_id: z.ZodOptional<z.ZodString>;

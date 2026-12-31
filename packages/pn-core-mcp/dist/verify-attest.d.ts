@@ -69,6 +69,8 @@ export type GateReport = {
     subject?: TreeSubject;
     /** The command changed the tree it ran on: a pass then proves nothing about any tree. */
     treeChanged?: boolean;
+    /** media_conform only: sha256 of the contract the report measured against (ADR-0039). */
+    contractDigest?: string;
 };
 export type RunEvent = GateReport | PreflightEvent | {
     kind: "acceptance";

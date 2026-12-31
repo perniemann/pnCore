@@ -8,7 +8,7 @@ import { disposeVerifyEnabled, loadBestOfNFeatures, loadFeatures, typedEnvelopes
 import { applyTournamentDisposeVerify } from "./dispose-verify-bind.js";
 import { validateTaskResults } from "./specialist-envelopes.js";
 import { fullDevAcceptance } from "./delivery-acceptance.js";
-import { mediaModelError } from "./media-models.js";
+import { mediaConformError, mediaContractError, mediaModelError, } from "./media-models.js";
 import { applySkepticGateStateChecks, ipClearanceError, isNoGoRecord, isSkepticGateRecord, } from "./skeptic-gate-state.js";
 import { debug } from "./debug.js";
 import { applyOrchestrationLead } from "./orchestration-lead.js";
@@ -333,7 +333,7 @@ const mediaDirectorSteps = [
         tierRationale: "Synthesize requiredTopics into a creative brief.",
     },
     {
-        instruction: "Produce the plan + pipeline spec, then run skeptic. For stills: shot list with prompts, camera (mm lens, f-stop when relevant) and lighting specs (key-to-fill ratio, color temperature in K) per shot. For video: segment plan (fps, resolution, aspect, duration, consistency strategy — single-pass vs chunked). Pick pipeline: ComfyUI graph (load get_skill('pn-comfyui-workflows') for graph patterns) / closed API / hybrid. Pin checkpoints, VAEs, samplers, seeds, dtype (fp16/bf16), VRAM assumptions. pipelineSpec is an object whose models array lists every generative model the pipeline calls as { id, kind, source }: kind is image | video | music | tts | stt | llm; source 'api' takes the exact model-registry id (the engine refuses unknown, retired or wrong-kind ids and names the registered ones); source 'local' (ComfyUI checkpoints, VAEs, LoRAs) takes the sha256 of the weights file and never a vendor model id. REQUIRED: run get_skill('pn-skeptic-challenge') on the plan — output verdict. Call workflow_confirm with approves: { shotPlan, pipelineSpec } (the exact values the user confirms); the engine refuses a later step whose shotPlan or pipelineSpec differs, so a change after the gate means re-planning here. After user confirms, call workflow_step(step=4) with state: { shotPlan, pipelineSpec, skepticPassed: <gate record from workflow_confirm> }." +
+        instruction: "Produce the plan + pipeline spec, then run skeptic. For stills: shot list with prompts, camera (mm lens, f-stop when relevant) and lighting specs (key-to-fill ratio, color temperature in K) per shot. For video: segment plan (fps, resolution, aspect, duration, consistency strategy — single-pass vs chunked). Pick pipeline: ComfyUI graph (load get_skill('pn-comfyui-workflows') for graph patterns) / closed API / hybrid. Pin checkpoints, VAEs, samplers, seeds, dtype (fp16/bf16), VRAM assumptions. pipelineSpec is an object whose models array lists every generative model the pipeline calls as { id, kind, source }: kind is image | video | music | tts | stt | llm; source 'api' takes the exact model-registry id (the engine refuses unknown, retired or wrong-kind ids and names the registered ones); source 'local' (ComfyUI checkpoints, VAEs, LoRAs) takes the sha256 of the weights file and never a vendor model id. REQUIRED: run get_skill('pn-skeptic-challenge') on the plan — output verdict. Write the media contract to docs/media/<slug>-contract.json and pass the same JSON as mediaContract: { outputs: [{ path, width?, height?, fps?, durationSec?, frames?, videoCodec?, container?, audioChannels?, audioCodec?, integratedLufs?, truePeakDbtp? }] }, one entry per delivered file, taken from the Deliverable contract topic. Call workflow_confirm with approves: { shotPlan, pipelineSpec, mediaContract } (the exact values the user confirms); the engine refuses a later step whose values differ, so a change after the gate means re-planning here. After user confirms, call workflow_step(step=4) with state: { shotPlan, pipelineSpec, mediaContract, skepticPassed: <gate record from workflow_confirm> }." +
             GATE_STATE_FROM_CONFIRM,
         gate: "human",
         nextStep: 4,
@@ -342,7 +342,7 @@ const mediaDirectorSteps = [
         tierRationale: "ComfyUI graphs, shot lists, lighting specs, pipeline pinning — multi-dimensional.",
     },
     {
-        instruction: "Generate per shotPlan and pipelineSpec. ComfyUI: save workflow JSON + record seeds; document custom node pack versions and ComfyUI version. Closed API: record endpoint, model name, parameters. Save outputs to assets/ (or path from brief). For video: emit segment files and document container/codec/fps/duration. Use only the models pipelineSpec.models pins; changing a model means re-planning at step 3. When done, call workflow_step(step=5) with state: { produceComplete: true, outputPaths, modelsUsed: [ids of every model called], pipelineSpec }.",
+        instruction: "Generate per shotPlan and pipelineSpec. ComfyUI: save workflow JSON + record seeds; document custom node pack versions and ComfyUI version. Closed API: record endpoint, model name, parameters. Save outputs to assets/ (or path from brief). For video: emit segment files and document container/codec/fps/duration. Use only the models pipelineSpec.models pins; changing a model means re-planning at step 3. Save every file at the path mediaContract names. When workflow_verify is on, call workflow_verify({ run_id, commandId: 'media_conform', contract: 'docs/media/<slug>-contract.json' }); step 5 refuses without a green report on the approved contract. When done, call workflow_step(step=5) with state: { produceComplete: true, outputPaths, modelsUsed: [ids of every model called], pipelineSpec }.",
         gate: "model",
         nextStep: 5,
         requiredFromState: ["shotPlan", "pipelineSpec", "skepticPassed"],
@@ -1304,7 +1304,9 @@ export function getWorkflowStep(workflowType, step, state, engineFacts = {}) {
             return { error: routeError };
     }
     if (workflowType === "media_director") {
-        const modelError = mediaModelError(step, state);
+        const modelError = mediaModelError(step, state) ??
+            mediaContractError(step, state) ??
+            mediaConformError(step, engineFacts.mediaConform);
         if (modelError)
             return { error: modelError };
     }

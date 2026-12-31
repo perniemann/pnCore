@@ -781,6 +781,7 @@ describe("workflows contract", () => {
       const result = getWorkflowStep("media_director", 4, {
         shotPlan: "3 segments",
         pipelineSpec,
+        mediaContract: { outputs: [{ path: "assets/seg-01.mp4", width: 1920 }] },
         skepticPassed: true,
       });
       assertWorkflowStepResultShape(result);
@@ -794,6 +795,7 @@ describe("workflows contract", () => {
         getWorkflowStep("media_director", 4, {
           shotPlan: "3 segments",
           pipelineSpec: spec,
+          mediaContract: { outputs: [{ path: "assets/seg-01.mp4", width: 1920 }] },
           skepticPassed: true,
         });
       const err = (spec: unknown) => {
@@ -823,6 +825,40 @@ describe("workflows contract", () => {
       }
     });
 
+    it("media_director step 4 needs the media contract; step 5 reads the conform fact (ADR-0039)", () => {
+      const no = getWorkflowStep("media_director", 4, {
+        shotPlan: "3 segments",
+        pipelineSpec,
+        skepticPassed: true,
+      });
+      expect((no as { error: string }).error).toContain("mediaContract.outputs");
+      const at5 = (mediaConform?: Parameters<typeof getWorkflowStep>[3]["mediaConform"]) =>
+        getWorkflowStep(
+          "media_director",
+          5,
+          {
+            produceComplete: true,
+            outputPaths: ["a.mp4"],
+            pipelineSpec,
+            modelsUsed: ["veo-3.1-generate-001"],
+          },
+          mediaConform ? { mediaConform } : {}
+        );
+      expect(at5()).not.toHaveProperty("error");
+      expect(at5({ status: "green", attestationId: "a" })).not.toHaveProperty("error");
+      expect((at5({ status: "missing" }) as { error: string }).error).toContain("media_conform");
+      expect((at5({ status: "no_contract" }) as { error: string }).error).toContain(
+        "approved a mediaContract"
+      );
+      expect(
+        (
+          at5({ status: "red", attestationId: "r", findings: ["a.mp4: width"] }) as {
+            error: string;
+          }
+        ).error
+      ).toContain("a.mp4: width");
+    });
+
     it("media_director step 5 refuses models the plan did not pin (ADR-0036)", () => {
       const base = { produceComplete: true, outputPaths: ["assets/seg-01.mp4"], pipelineSpec };
       const missing = getWorkflowStep("media_director", 5, base);
@@ -832,6 +868,8 @@ describe("workflows contract", () => {
         modelsUsed: ["veo-3.1-generate-001", "gemini-nano-banana-3"],
       });
       expect((drift as { error: string }).error).toContain("does not pin");
+      const notText = getWorkflowStep("media_director", 5, { ...base, modelsUsed: [42] });
+      expect((notText as { error: string }).error).toContain("does not pin");
       const noPlan = getWorkflowStep("media_director", 5, {
         produceComplete: true,
         outputPaths: ["assets/seg-01.mp4"],

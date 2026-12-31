@@ -74,4 +74,23 @@ describe("approvalBindingError", () => {
       })
     ).toBeUndefined();
   });
+
+  it("skips other workflow types in the run log, absent keys, undeclared types and unlogged gates", () => {
+    const other: ServedStep = { ...served("g"), workflowType: "full_dev" };
+    expect(check([entry("g", {})], { plan: "p2" }, [other])).toBeUndefined();
+    expect(check([entry("g", {})], {}, [served("g")])).toBeUndefined();
+    const strict = { intent: "involved" };
+    const rec = (id: string) => ({ verdict: "proceed", gate_id: id, confirmed_at: "t" });
+    expect(check([], { ...strict, skepticPassed: rec("nope") })).toBeUndefined();
+    expect(
+      approvalBindingError({
+        workflowType: "full_dev",
+        step: 3,
+        runId: "R",
+        state: { ...strict, skepticPassed: rec("g") },
+        entries: new Map([entry("g", { workflow_type: "full_dev", approved: undefined })]),
+        served: [],
+      })
+    ).toBeUndefined();
+  });
 });
