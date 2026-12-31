@@ -178,13 +178,15 @@ More prompts: [docs/how-to-use-guide.md](docs/how-to-use-guide.md).
 
 ## Workflows
 
-<!-- pn:reviewed 2026-12-28 -->
+<!-- pn:reviewed 2026-12-31 -->
 
 <p align="center">
   <img src="docs/readme/04_full_dev_lanes.svg" width="850" alt="You start /pn-build. The MCP runs discovery and plan. On involved intent you pass the skeptic gate. Specialists build. The MCP reviews. A step only counts once its gate passes; /pn-deliver waits as the next named step.">
 </p>
 
 Call `list_workflow_types` for live step counts.
+
+A plan gate binds the plan it approved: `workflow_confirm` with `approves` logs a server-computed sha256, and a later step whose plan differs is refused. Strict `design` and `media_director` runs require it (ADR-0038).
 
 | Use it for | Workflow | Cursor | MCP entry |
 |-------------|----------|--------|-----------|

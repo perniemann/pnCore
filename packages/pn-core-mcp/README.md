@@ -108,7 +108,7 @@ Skills, agents, rules, config, docs, reference, and hooks in this package live i
 
 ## Tools
 
-<!-- pn:reviewed 2026-12-17 -->
+<!-- pn:reviewed 2026-12-31 -->
 
 | Tool | Risk | Description |
 |------|------|-------------|
@@ -133,7 +133,7 @@ Skills, agents, rules, config, docs, reference, and hooks in this package live i
 | **report_usage** | append | Append usage line; include optional **`run_id`** and requested vs observed model (`requestModel`, `responseModel`, `reasoningEffort`, `workerId`, `observedBy`). |
 | **workflow_state_save** | append | Persist workflow state JSON atomically (temp + fsync + rename); records the target in `.pncore/state-saves.jsonl`. Path: `path` > `PNCORE_STATE_PATH` > default. **Commit mode** (`run_id` + `step` + `summary`, optional `expected_revision`, `history`): appends the handoff line and commits the state under revision N+1 in one call (ADR-0022). |
 | **workflow_state_load** | read | Load workflow state JSON (same path resolution as save). Returns `{ state, meta, path }`; `meta` is the commit-mode revision envelope or `null`. |
-| **workflow_confirm** | read | Structured confirmation gate (MCP-only). |
+| **workflow_confirm** | read | Structured confirmation gate (MCP-only). `approves` logs the sha256 of each approved value; later steps refuse a value that differs (ADR-0038). |
 | **approval_checkpoint** | gate | Token must match **`PNCORE_APPROVAL_TOKEN`**; optional **`workflow_type`** + **`workflow_step`** + **`run_id`** for human-gate tickets. |
 | **gate_log_append** | append | JSONL gate audit; optional **`run_id`**. |
 | **paperclip_issue** | external (destructive) | Paperclip API: `action` checkout, comment, or update; comment and update mutate the remote issue. |
