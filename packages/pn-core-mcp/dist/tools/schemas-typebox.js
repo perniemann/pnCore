@@ -194,6 +194,7 @@ export const typeboxSchemas = {
         run_id: Type.String({ minLength: 1 }),
         commandId: Type.Optional(Type.String({ minLength: 1 })),
         argv: Type.Optional(Type.Array(Type.String({ minLength: 1 }), { minItems: 1 })),
+        contract: Type.Optional(Type.String()),
         cwd: Type.Optional(Type.String()),
         timeoutMs: Type.Optional(Type.Integer({ minimum: 1000, maximum: 300000 })),
         candidate_id: Type.Optional(Type.String()),

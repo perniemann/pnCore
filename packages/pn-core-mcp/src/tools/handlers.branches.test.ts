@@ -4,9 +4,17 @@
  * re-imported after chdir. Covers the error envelopes and options the per-tool suite skips.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from "fs";
+import {
+  chmodSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  rmSync,
+  existsSync,
+} from "fs";
 import { tmpdir } from "os";
-import { join } from "path";
+import { delimiter, join } from "path";
 
 type Handlers = typeof import("./handlers.js");
 type Result = { content: Array<{ type: "text"; text: string }>; isError?: true };
@@ -778,8 +786,13 @@ describe("workflow_step: approved values are bound to their gate (ADR-0038)", ()
     };
     const shotPlan = "3 segments";
     writeRunLog([{ ...served("M1", "media_director", 3, 4), intent: "involved" }]);
-    const gate = await confirm("M1", "media_director", 3, { shotPlan, pipelineSpec });
-    const base = { run_id: "M1", intent: "involved", shotPlan };
+    const mediaContract = { outputs: [{ path: "a.mp4", width: 1920 }] };
+    const gate = await confirm("M1", "media_director", 3, {
+      shotPlan,
+      pipelineSpec,
+      mediaContract,
+    });
+    const base = { run_id: "M1", intent: "involved", shotPlan, mediaContract };
     const at4 = await h.handleWorkflowStep({
       workflowType: "media_director",
       step: 4,
@@ -802,6 +815,183 @@ describe("workflow_step: approved values are bound to their gate (ADR-0038)", ()
     });
     expect(code(at5)).toBe("INVALID_GATE");
     expect(body(at5).error).toMatch(/state\.pipelineSpec differs/);
+  });
+});
+
+describe("workflow_verify media_conform (ADR-0039)", () => {
+  const probe = (width: number) => ({
+    streams: [
+      { codec_type: "video", codec_name: "h264", width, height: 1080, avg_frame_rate: "24/1" },
+    ],
+    format: { format_name: "mov,mp4", duration: "2.0" },
+  });
+  const fakeProbe = (json: unknown) => {
+    const bin = join(ws, "bin");
+    mkdirSync(bin, { recursive: true });
+    const p = join(bin, "ffprobe");
+    writeFileSync(
+      p,
+      `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify(json))});\n`
+    );
+    chmodSync(p, 0o755);
+    vi.stubEnv("PATH", `${bin}${delimiter}${process.env.PATH ?? ""}`);
+  };
+  const mediaContract = { outputs: [{ path: "assets/a.mp4", width: 1920, height: 1080, fps: 24 }] };
+  const pipelineSpec = { models: [{ id: "veo-3.1-generate-001", kind: "video", source: "api" }] };
+
+  async function setup() {
+    await load({ PNCORE_DISPOSE_VERIFY: "1" });
+    mkdirSync(join(ws, ".pncore"), { recursive: true });
+    writeFileSync(
+      join(ws, ".pncore", "workflow-runs.jsonl"),
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        runId: "C1",
+        workflowType: "media_director",
+        step: 4,
+        nextStep: 5,
+        done: false,
+      }) + "\n"
+    );
+    mkdirSync(join(ws, "docs", "media"), { recursive: true });
+    mkdirSync(join(ws, "assets"), { recursive: true });
+    writeFileSync(join(ws, "assets", "a.mp4"), "x");
+    writeFileSync(join(ws, "docs", "media", "c.json"), JSON.stringify(mediaContract));
+    await h.handleWorkflowConfirm({
+      question: "Plan?",
+      options: ["proceed"],
+      gate_type: "skeptic",
+      verdict: "proceed",
+      run_id: "C1",
+      workflowType: "media_director",
+      step: 3,
+      approves: { shotPlan: "s", pipelineSpec, mediaContract },
+    });
+  }
+  const verify = () =>
+    h.handleWorkflowVerify({
+      run_id: "C1",
+      commandId: "media_conform",
+      contract: "docs/media/c.json",
+    });
+  const review = () =>
+    h.handleWorkflowStep({
+      workflowType: "media_director",
+      step: 5,
+      state: {
+        run_id: "C1",
+        produceComplete: true,
+        outputPaths: ["assets/a.mp4"],
+        pipelineSpec,
+        modelsUsed: ["veo-3.1-generate-001"],
+      },
+    });
+
+  it("review refuses without a green conform; a green report on the approved contract passes", async () => {
+    await setup();
+    expect(body(await review()).error).toMatch(/no media_conform report/);
+    fakeProbe(probe(1280));
+    const red = body(await verify());
+    expect(red.exitCode).toBe(1);
+    expect((red.findings as string[])[0]).toMatch(/width 1280 ≠ 1920/);
+    expect(body(await review()).error).toMatch(/width 1280/);
+    fakeProbe(probe(1920));
+    const green = body(await verify());
+    expect(green.exitCode).toBe(0);
+    expect(green.contractDigest).toMatch(/^[a-f0-9]{64}$/);
+    const ok = await review();
+    expect(ok.isError).toBeFalsy();
+    expect(body(ok).nextStep).toBe(6);
+  });
+
+  it("refuses a contract no gate approved, a missing contract arg and a missing output", async () => {
+    await setup();
+    fakeProbe(probe(1920));
+    writeFileSync(
+      join(ws, "docs", "media", "c.json"),
+      JSON.stringify({ outputs: [{ path: "assets/a.mp4", width: 640 }] })
+    );
+    expect(code(await verify())).toBe("INVALID_GATE");
+    expect(code(await h.handleWorkflowVerify({ run_id: "C1", commandId: "media_conform" }))).toBe(
+      "INVALID_STATE"
+    );
+    writeFileSync(join(ws, "docs", "media", "c.json"), JSON.stringify(mediaContract));
+    rmSync(join(ws, "assets", "a.mp4"));
+    const r = body(await verify());
+    expect(r.exitCode).toBe(1);
+    expect(r.findings).toEqual(["assets/a.mp4: missing"]);
+  });
+
+  it("refuses unreadable, invalid and escaping contracts; flags escaping outputs and missing tools", async () => {
+    await setup();
+    const at = (contract: string) =>
+      h.handleWorkflowVerify({ run_id: "C1", commandId: "media_conform", contract });
+    expect(code(await at("docs/media/none.json"))).toBe("INVALID_STATE");
+    expect(code(await at("../x.json"))).toBe("PATH_TRAVERSAL");
+    writeFileSync(join(ws, "docs", "media", "bad.json"), JSON.stringify({ outputs: [] }));
+    expect(code(await at("docs/media/bad.json"))).toBe("INVALID_STATE");
+    // A revise gate for the run, and a gate of another workflow, approve nothing.
+    const esc = { outputs: [{ path: "../out.mp4", width: 1 }] };
+    writeFileSync(join(ws, "docs", "media", "esc.json"), JSON.stringify(esc));
+    for (const [workflowType, verdict] of [
+      ["media_director", "revise"],
+      ["design", "proceed"],
+    ] as const) {
+      await h.handleWorkflowConfirm({
+        question: "Q?",
+        options: ["proceed", "revise"],
+        context: "c",
+        gate_type: "skeptic",
+        verdict,
+        run_id: "C1",
+        workflowType,
+        step: 3,
+        approves: { mediaContract: esc },
+      });
+    }
+    expect(code(await at("docs/media/esc.json"))).toBe("INVALID_GATE");
+    await h.handleWorkflowConfirm({
+      question: "Q?",
+      options: ["proceed"],
+      verdict: "proceed",
+      run_id: "C1",
+      workflowType: "media_director",
+      step: 3,
+      approves: { mediaContract: esc },
+    });
+    expect(body(await at("docs/media/esc.json")).findings).toEqual([
+      "../out.mp4: outside the workspace",
+    ]);
+    vi.stubEnv("PATH", join(ws, "empty"));
+    writeFileSync(join(ws, "docs", "media", "esc.json"), JSON.stringify(mediaContract));
+    await h.handleWorkflowConfirm({
+      question: "Q?",
+      options: ["proceed"],
+      verdict: "proceed",
+      run_id: "C1",
+      workflowType: "media_director",
+      step: 3,
+      approves: { mediaContract },
+    });
+    const r = body(await at("docs/media/esc.json"));
+    expect(r.failureClass).toBe("missing_input");
+  });
+
+  it("review names a run whose plan gate approved no contract", async () => {
+    await load({ PNCORE_DISPOSE_VERIFY: "1" });
+    mkdirSync(join(ws, ".pncore"), { recursive: true });
+    writeFileSync(
+      join(ws, ".pncore", "workflow-runs.jsonl"),
+      JSON.stringify({
+        ts: new Date().toISOString(),
+        runId: "C1",
+        workflowType: "media_director",
+        step: 4,
+        nextStep: 5,
+        done: false,
+      }) + "\n"
+    );
+    expect(body(await review()).error).toMatch(/approved a mediaContract/);
   });
 });
 

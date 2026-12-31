@@ -2,7 +2,7 @@
   <img src="plugins/pnCore/assets/pn-logo.svg" width="176" alt="pnCore" />
 </p>
 
-# pnCore v0.37.0
+# pnCore v0.38.0
 
 pnCore is an MCP engine with harness adapters for Cursor, Claude Code, Codex, and Pi. It runs software delivery as a sequence of named, gated steps instead of one long chat.
 
@@ -223,7 +223,7 @@ A skeptic gate that says `revise` does not advance the run. `design` and `engine
 
 With `disposeVerify` on, step 6 scores every `workflow_verify` report of the run, not the ids the model lists. The reports on the delivered tree decide: a red there outranks a green retry, a green from an earlier tree is stale. The server names the directories that need a green test command: the workspace root and the nearest project of every changed file. A report from a nested repository counts for nothing.
 
-`media_director` pins every generative model in the plan: an API model by its registry id, local weights by their sha256. Produce may use only the pinned models.
+`media_director` pins every generative model in the plan: an API model by its registry id, local weights by their sha256. Produce may use only the pinned models. The plan also confirms a media contract, and with `disposeVerify` on review waits for a green `media_conform`: ffprobe and ebur128 measure every delivered file against it (ADR-0039).
 
 Tool steps are 0-based. Resume after disconnect: `workflow_state_save` then `workflow_state_load`. Schema: `pn-core://reference/workflow-state-schema.md`.
 
@@ -268,7 +268,7 @@ Load before a build session: `pn-core://reference/best-practices.md`, `pn-core:/
 | Solidity / web3 | Security rule `pn-web3-security` and one contract skill; no stack entry, workflow or eval | Use for review support, not delivery |
 | Unreal, Godot | `engine_feature` drives the editor through a third-party MCP server you install; tool coverage varies by server | Run the `pn-engine-mcp` comparison at step 0 and verify the tool list before planning |
 | Mobile, visionOS, WebXR | Specialist agents exist but are not auto-routed | Invoke `pn-mobile-builder`, `pn-visionos-engineer` or `pn-webxr-developer` directly |
-| Generative media | `media_director` pins the pipeline, checks its model ids against the registry and gates the brief, the plan and the output on a person's approval. It does not check delivered files, render film, compose scores or run GPU infrastructure | Use it for stills and short generated video. Run film, VFX and audio post in a studio pipeline |
+| Generative media | `media_director` pins the pipeline, checks its model ids against the registry and gates the brief, the plan and the output on a person's approval. With `disposeVerify` on, the engine checks the delivered files against the confirmed contract (resolution, frame rate, duration, codecs, loudness). It does not judge look or mix, render film, compose scores or run GPU infrastructure | Use it for stills and short generated video. Run film, VFX and audio post in a studio pipeline |
 | `workflow_verify` evidence | A result counts only for the git tree it ran on, so outside a git repository verify earns nothing. A green means the command exited 0; control runs that must fail and limits fixed before the build are not checked yet | Run verify inside the repository after the last change |
 | Run log off (`PNCORE_RUN_LOG=""`) | Step sequencing, the intent latch, probe timing and engine loop counts switch off; retry caps fall back to a counter in state | Keep the default run log on |
 | Vue, Svelte, Angular, Unity | Limited support | Prefer React, Astro, Next, vanilla web, Node, Three.js / Babylon, n8n |

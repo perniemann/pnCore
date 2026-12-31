@@ -380,6 +380,10 @@ export const workflowVerifySchema = {
         .min(1)
         .optional()
         .describe("Free-form argv when disposeVerifyAllowArgv is on; no shell"),
+    contract: z
+        .string()
+        .optional()
+        .describe("media_conform only: path to the media contract JSON a gate of this run approved (approves { mediaContract }). The server reads output paths and targets from it (ADR-0039)."),
     cwd: z.string().optional().describe("Working directory; must stay inside process cwd"),
     timeoutMs: z.number().int().min(1000).max(300000).optional().describe("Timeout in ms (capped)"),
     candidate_id: z.string().optional().describe("Tournament path id (path-a, path-b, path-c)"),

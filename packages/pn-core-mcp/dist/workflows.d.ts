@@ -4,6 +4,7 @@
  * 2026 best practice: "Gating LLM invocation behind deterministic routing decisions."
  */
 import type { Acceptance } from "./acceptance.js";
+import { type MediaConformFact } from "./media-models.js";
 import { type OrchestrationMode } from "./orchestration-lead.js";
 import { type HarnessId } from "./harness.js";
 import { type ModelHarnessSource, type ModelTier, type SubagentRole, type SuggestedModelTier } from "./model-tiers.js";
@@ -120,6 +121,11 @@ export type StepEngineFacts = {
     loopCount?: number;
     capApproved?: boolean;
     gateProblems?: Readonly<Record<string, string>>;
+    /**
+     * media_director step 5 with disposeVerify on: the latest media_conform report on the contract
+     * a gate of this run approved (ADR-0039). The handler computes it; absent means not checked.
+     */
+    mediaConform?: MediaConformFact;
 };
 /** A loop cap refusal; the handler answers it with a consumed approval ticket or refuses. */
 export type CapReachedError = {

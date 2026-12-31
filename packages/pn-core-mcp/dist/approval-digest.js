@@ -19,7 +19,7 @@ import { GATE_RECORD_KEYS, isSkepticGateRecord, strictGateRecordsRequired, } fro
  */
 export const APPROVED_VALUES = {
     design: { skepticPassed: ["plan"] },
-    media_director: { skepticPassed: ["shotPlan", "pipelineSpec"] },
+    media_director: { skepticPassed: ["shotPlan", "pipelineSpec", "mediaContract"] },
 };
 const MAX_APPROVED_KEYS = 8;
 export function approvalDigest(value) {

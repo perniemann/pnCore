@@ -4,6 +4,19 @@ All notable changes to pnCore are documented in this file.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-31
+
+Media files checked against the confirmed contract (ADR-0039). War-room item WR-42, part 2, second half.
+
+### Added
+
+- **`workflow_verify` `media_conform`.** With `contract`, the server reads the media contract a plan gate of the run approved, measures every file it names with ffprobe and ffmpeg ebur128, and files a verify report with the deviations. Tolerances are server constants (fps ±0.01, duration ±0.05 s, loudness ±1 LU, true peak at most 0.1 dB over the ceiling).
+
+### Changed
+
+- **`media_director` plans confirm a media contract.** Step 3 writes `docs/media/<slug>-contract.json` and passes it as `mediaContract`; the plan gate approves it with `approves { shotPlan, pipelineSpec, mediaContract }`, required under strict records. Step 4 refuses a plan without it.
+- **Review waits for a green conform.** With `disposeVerify` on, step 5 refuses unless the newest `media_conform` report on the approved contract is green.
+
 ## [0.37.0] - 2026-12-31
 
 Gates bind the values they approve (ADR-0038). War-room item WR-42, part 2, first half.
